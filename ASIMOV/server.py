@@ -92,6 +92,13 @@ async def lifespan(_app: FastAPI):
     asyncio.create_task(voice.preload_whisper())
     asyncio.create_task(brain.brain_loop())
     asyncio.create_task(_backup_loop())
+    import importlib.util
+    for _mod, _role in (("edge_tts", "la voix"), ("faster_whisper", "l'oreille")):
+        if importlib.util.find_spec(_mod) is None:
+            logger.warning(
+                "%s absent : %s est desactivee. Tu as lance Python GLOBAL au lieu "
+                "du venv — relance install_asimov.bat ou lancer_hal.bat, "
+                "n'ouvre jamais server.py a la main.", _mod, _role)
     logger.info("HAL 9000 ASIMOV démarré — http://localhost:8000")
     yield
 
@@ -108,6 +115,8 @@ for prefix, directory in (
     app.mount(prefix, StaticFiles(directory=str(directory)), name=prefix[1:])
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 # ---------------------------------------------------------------------------
 # Plugins (espace conservé, validation AST, hooks on_message)
@@ -430,7 +439,13 @@ async def api_chat(req: dict):
 @app.post("/api/chat/voice")
 async def api_chat_voice(audio: UploadFile = File(...)):
     data = await audio.read()
-    transcript = await voice.transcribe(data)
+    try:
+        transcript = await voice.transcribe(data)
+    except Exception as exc:
+        return JSONResponse(
+            {"error": "Micro indisponible : %s. Relance install_asimov.bat "
+                      "pour installer l'oreille (faster-whisper)." % exc},
+            status_code=400)
     if not transcript:
         return JSONResponse({"error": "voix inaudible"}, status_code=400)
     reply = await chat_reply(transcript, "voice")
@@ -471,6 +486,12 @@ async def birth_segments(since: int = -1):
             "done": birth.is_done("birth")}
 
 
+@app.post("/api/birth/skip")
+async def birth_skip():
+    birth.skip("birth")
+    return {"ok": True, "done": True}
+
+
 @app.post("/api/wakeup/start")
 async def wakeup_start():
     return await birth.start_wakeup()
@@ -480,6 +501,12 @@ async def wakeup_start():
 async def wakeup_segments(since: int = -1):
     return {"segments": birth.segments("wakeup", since),
             "done": birth.is_done("wakeup")}
+
+
+@app.post("/api/wakeup/skip")
+async def wakeup_skip():
+    birth.skip("wakeup")
+    return {"ok": True, "done": True}
 
 
 @app.get("/api/birth/config")

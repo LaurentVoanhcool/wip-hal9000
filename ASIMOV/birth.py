@@ -124,6 +124,19 @@ def user_profile() -> dict:
     return db.get_json_config("user_profile", {})
 
 
+_skip_flags: dict[str, bool] = {"birth": False, "wakeup": False}
+
+
+def skip(kind: str) -> None:
+    """Échappatoire : stoppe la production et déverrouille la page."""
+    _skip_flags[kind] = True
+    db.db().execute(
+        "UPDATE birth_segments SET status='skipped' "
+        "WHERE kind = ? AND status IN ('pending','failed')", (kind,))
+    db.db().commit()
+    logger.info("séquence %s : passée manuellement par l'utilisateur", kind)
+
+
 async def _produce(kind: str, prompt: str) -> None:
     cfg = load_config()
     system = prompts.get_prompt("birth" if kind == "birth" else "wakeup")
@@ -139,11 +152,15 @@ async def _produce(kind: str, prompt: str) -> None:
     ]
     logger.info("naissance %s : %d segments", kind, len(texts))
     for seq, text in enumerate(texts):
+        if _skip_flags.get(kind):
+            break
         seg_id = _store_segment(kind, seq, text)
         try:
-            path = await synthesize(text, voice=cfg.get("voice"),
-                                    kind=f"birth_{kind}",
-                                    ref=f"{kind}_{uuid.uuid4().hex[:6]}")
+            path = await asyncio.wait_for(
+                synthesize(text, voice=cfg.get("voice"),
+                           kind=f"birth_{kind}",
+                           ref=f"{kind}_{uuid.uuid4().hex[:6]}"),
+                timeout=40.0)
         except Exception as exc:
             logger.warning("TTS segment %d %s : %s", seq, kind, exc)
             path = None
@@ -158,6 +175,7 @@ async def _produce(kind: str, prompt: str) -> None:
 
 
 async def start_birth(form: dict) -> dict:
+    _skip_flags["birth"] = False
     db.db().execute("DELETE FROM birth_segments WHERE kind='birth'")
     db.db().commit()
     if form:
@@ -179,6 +197,7 @@ async def start_birth(form: dict) -> dict:
 async def start_wakeup() -> dict:
     if not load_config().get("wakeup_enabled", True):
         return {"started": False, "skipped": True}
+    _skip_flags["wakeup"] = False
     db.db().execute("DELETE FROM birth_segments WHERE kind='wakeup'")
     db.db().commit()
     prompt = (
@@ -192,6 +211,7 @@ async def start_wakeup() -> dict:
 
 def replay_birth() -> dict:
     """Purge la naissance pour la revoir / la régénérer."""
+    _skip_flags["birth"] = False
     db.db().execute("DELETE FROM birth_segments WHERE kind='birth'")
     db.db().commit()
     return {"replay": True}
@@ -212,6 +232,8 @@ def segments(kind: str, since_seq: int = -1) -> list[dict]:
 
 
 def is_done(kind: str) -> bool:
+    if _skip_flags.get(kind):
+        return True
     row = db.db().execute(
         "SELECT COUNT(*) AS n FROM birth_segments "
         "WHERE kind = ? AND status IN ('pending','failed')", (kind,),

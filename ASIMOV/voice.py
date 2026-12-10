@@ -45,11 +45,24 @@ DEFAULT_VOICES = {
 last_tts_error: str = ""
 tts_available: bool | None = None
 
+_tts_fail_streak = 0
+_tts_open_until = 0.0
+_tts_last_log = 0.0
+_TTS_BREAKER_THRESHOLD = 3
+_TTS_BREAKER_COOLDOWN = 60.0
+
+
+def tts_blocked() -> bool:
+    return time.time() < _tts_open_until
+
 
 def _tts_fail(exc: Exception) -> None:
-    global last_tts_error
+    global last_tts_error, _tts_last_log
     last_tts_error = f"{type(exc).__name__}: {exc}"[:300]
-    logger.warning("TTS échoué : %s", last_tts_error)
+    if time.time() - _tts_last_log >= 30.0:
+        _tts_last_log = time.time()
+        logger.warning("TTS échoué : %s (les suivants seront silencieux "
+                       "30 s)", last_tts_error)
 
 
 def clean_speak(text: str) -> str:
@@ -92,7 +105,7 @@ async def _piper_tts(text: str, out: Path) -> bool:
             stderr=asyncio.subprocess.DEVNULL,
         )
         await asyncio.wait_for(
-            proc.communicate(text.encode("utf-8")), timeout=120.0)
+            proc.communicate(text.encode("utf-8")), timeout=30.0)
     except Exception as exc:
         _tts_fail(exc)
         return False
@@ -133,7 +146,7 @@ async def _sapi_tts(text: str, out: Path) -> bool:
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.DEVNULL,
         )
-        await asyncio.wait_for(proc.wait(), timeout=120.0)
+        await asyncio.wait_for(proc.wait(), timeout=30.0)
     except Exception as exc:
         _tts_fail(exc)
         return False
@@ -172,15 +185,36 @@ async def _edge_tts(text: str, voice: str, out: Path) -> bool:
 
 
 async def _tts_one(text: str, voice: str, out: Path) -> Path | None:
-    """edge_tts (qualité) → Piper (local, instantané) → SAPI (système)."""
+    """edge_tts (qualité) → Piper (local, instantané) → SAPI (système).
+
+    Coupe-circuit : après 3 échecs complets consécutifs, la voix se taire
+    60 s au lieu de bloquer chaque appel (mode texte seul, puis re-test).
+    """
+    global _tts_fail_streak, _tts_open_until
+    if tts_blocked():
+        return None
+    path: Path | None = None
     if await _edge_tts(text, voice, out):
-        return out
-    piper_out = out.with_suffix(".wav")
-    if await _piper_tts(text, piper_out):
-        return piper_out
-    sapi_out = out.with_suffix(".sapi.wav")
-    if await _sapi_tts(text, sapi_out):
-        return sapi_out
+        path = out
+    else:
+        piper_out = out.with_suffix(".wav")
+        if await _piper_tts(text, piper_out):
+            path = piper_out
+        else:
+            sapi_out = out.with_suffix(".sapi.wav")
+            if await _sapi_tts(text, sapi_out):
+                path = sapi_out
+    if path is not None:
+        _tts_fail_streak = 0
+        _tts_open_until = 0.0
+        return path
+    _tts_fail_streak += 1
+    if _tts_fail_streak >= _TTS_BREAKER_THRESHOLD:
+        _tts_open_until = time.time() + _TTS_BREAKER_COOLDOWN
+        _tts_fail_streak = 0
+        last_tts_error = ("voix coupée 60 s (3 échecs TTS consécutifs) — "
+                          "HAL continue en texte seul")
+        logger.warning("Coupe-circuit TTS : %s", last_tts_error)
     return None
 
 
@@ -329,7 +363,14 @@ async def transcribe(webm_bytes: bytes) -> str:
         return ""
     async with _whisper_lock:
         if _whisper is None:
-            from faster_whisper import WhisperModel
+            try:
+                from faster_whisper import WhisperModel
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Mon oreille (faster-whisper) n'est pas installée dans ce "
+                    "Python. Tu as lancé le Python GLOBAL : ferme cette "
+                    "fenêtre et relance install_asimov.bat (il utilise le "
+                    "venv tout seul).") from exc
             logger.info("Chargement Whisper small (CPU int8)...")
             _whisper = WhisperModel("small", device="cpu",
                                     compute_type="int8")
