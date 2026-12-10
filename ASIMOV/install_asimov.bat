@@ -58,9 +58,9 @@ where curl >nul 2>&1 && set "PS_DL=0" || set "PS_DL=1"
 if "%PS_DL%"=="1" (echo        [INFO]     curl absent : telechargements via PowerShell.)
 curl -s -m 8 -o nul https://github.com 2>nul && set "NET_OK=1"
 if "%PS_DL%"=="1" (powershell -NoProfile -Command "try{Invoke-WebRequest -Uri 'https://github.com' -UseBasicParsing -TimeoutSec 8|Out-Null;exit 0}catch{exit 1}" >nul 2>&1 && set "NET_OK=1")
-if "%NET_OK%"=="1" (echo        [OK]       Internet (GitHub joignable).) else (echo        [PROBLEME] Internet : GitHub injoignable -- l'install en aura besoin.)
+if "%NET_OK%"=="1" (echo        [OK]       Internet : GitHub joignable.) else (echo        [PROBLEME] Internet : GitHub injoignable -- l'install en aura besoin.)
 where ffmpeg >nul 2>&1 && (echo        [OK]       ffmpeg deja present.) || (echo        [INFO]     ffmpeg absent -- je l'installerai a l'etape 4.)
-where winget >nul 2>&1 && (echo        [OK]       winget present (installation automatique possible).) || (echo        [INFO]     winget absent -- installation manuelle de ffmpeg si besoin.)
+where winget >nul 2>&1 && (echo        [OK]       winget present, installation automatique possible.) || (echo        [INFO]     winget absent -- installation manuelle de ffmpeg si besoin.)
 powershell -NoProfile -Command "$n=(Get-CimInstance Win32_SoundDevice | Measure-Object).Count; if($n -gt 0){'        [OK]       Audio detecte ('+$n+' peripherique(s)) -- micro et voix OK via localhost:8000.'}else{'        [PROBLEME] Aucun peripherique audio detecte -- le micro ne marchera pas.'}"
 echo.
 
@@ -204,7 +204,7 @@ if not exist "piper\piper.exe" (
     ) else ( echo        [WARN] Piper non telecharge -- edge-tts et SAPI resteront les voix. )
 ) else ( echo        Piper deja present. )
 if not exist "piper\fr_FR-siwis-medium.onnx" (
-    echo        Telechargement de la voix francaise de Piper (~65 Mo, une fois)...
+    echo        Telechargement de la voix francaise de Piper, environ 65 Mo, une fois...
     call :DL "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx" "piper\fr_FR-siwis-medium.onnx"
     call :DL "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json" "piper\fr_FR-siwis-medium.onnx.json"
     if exist "piper\fr_FR-siwis-medium.onnx" ( echo        Voix Piper prete : HAL parle en local. ) else ( echo        [WARN] Voix Piper non telechargee. )
@@ -219,7 +219,7 @@ where ffmpeg >nul 2>&1
 if errorlevel 1 (
     echo        ffmpeg absent. Tentative via winget...
     winget install --id Gyan.FFmpeg -e --accept-source-agreements --accept-package-agreements 2>nul
-    where ffmpeg >nul 2>&1 || echo        [WARN] ffmpeg manquant : concat binaire mp3 utilise (fonctionne).
+    where ffmpeg >nul 2>&1 || echo        [WARN] ffmpeg manquant : concat binaire mp3 utilise, fonctionne.
 ) else (
     echo        ffmpeg present.
 )
@@ -232,7 +232,7 @@ echo        [==========]  (mes dix poumons : 10 cles qui respirent en parallelle
 if not exist "api_keys.txt" (
     (
         echo #  HAL 9000 ASIMOV - Cles API Agnes AI
-        echo #  UNE cle par ligne. Chaque cle a son propre quota Agnes (~10-30 req/min),
+        echo #  UNE cle par ligne. Chaque cle a son propre quota Agnes, environ 10-30 req/min,
         echo #  et les cles travaillent EN PARALLELE entre elles.
         echo #  Les lignes commencant par # sont ignorees.
     ) > api_keys.txt
@@ -243,7 +243,7 @@ for /f "usebackq tokens=* delims=" %%L in (`findstr /R /V "^#" api_keys.txt 2^>n
 echo        Cles detectees : !KEYCOUNT!
 if !KEYCOUNT! EQU 0 (
     echo.
-    echo        >>> Ouvre api_keys.txt et colle tes cles Agnes AI (une par ligne),
+    echo        >>> Ouvre api_keys.txt et colle tes cles Agnes AI, une par ligne,
     echo        >>> puis relance ce programme ou utilise le menu ci-dessous.
     notepad api_keys.txt
 )
@@ -321,7 +321,7 @@ if not exist "data\debug" mkdir "data\debug" 2>nul
     echo Tu es HAL 9000 ASIMOV, ma propre IA locale. Un probleme bloque
     echo mon installation. Analyse-le PAS A PAS :
     echo 1^) explique la cause probable en une phrase simple ;
-    echo 2^) donne la solution exacte (commande .bat, pip, clic) ;
+    echo 2^) donne la solution exacte, via commande .bat, pip ou clic ;
     echo 3^) dis-moi comment VERIFIER que c'est repare.
     echo Reponds en francais, court et concret.
     echo.
