@@ -547,6 +547,67 @@ async def brain_audit():
                       for src, dst, _ in brain.RONDE]}
 
 
+# ---------------------------------------------------------------------------
+# Codex (moteur g.od porté de Agn-s-g.od-motor) et Arsenal (dépôts transformés)
+# ---------------------------------------------------------------------------
+
+@app.get("/api/codex")
+async def codex_status():
+    import codex
+    return codex.status()
+
+
+@app.post("/api/codex/run")
+async def codex_run(req: dict):
+    import codex
+    action = str((req or {}).get("action", ""))
+    fns = {"bootstrap": codex.bootstrap, "write": codex.write_pass,
+           "read": codex.read_pass, "evolve": codex.evolve_pass}
+    if action not in fns:
+        return JSONResponse({"error": f"action inconnue : {action}"},
+                            status_code=400)
+    asyncio.create_task(_codex_bg(action, fns[action]))
+    return {"started": action}
+
+
+async def _codex_bg(action: str, fn):
+    try:
+        r = await fn()
+        brain.journal("codex", f"{action} → {str(r)[:160]}")
+    except Exception as exc:
+        brain.journal("codex", f"{action} en échec : {exc}")
+
+
+@app.get("/api/arsenal")
+async def arsenal_status():
+    import arsenal
+    return {"outputs": arsenal.status(),
+            "tools": {k: v[0] for k, v in arsenal.TOOLS.items()},
+            "artists": len(arsenal.ARTISTS),
+            "agents": {k: v[0] for k, v in arsenal.AGENT_LIB.items()}}
+
+
+@app.post("/api/arsenal/run")
+async def arsenal_run(req: dict):
+    import arsenal
+    tool = str((req or {}).get("tool", ""))
+    if tool not in arsenal.TOOLS:
+        return JSONResponse({"error": f"outil inconnu : {tool}"},
+                            status_code=400)
+    args = dict((req or {}).get("args") or {})
+    asyncio.create_task(_arsenal_bg(tool, args))
+    return {"started": tool}
+
+
+async def _arsenal_bg(tool: str, args: dict):
+    import arsenal
+    try:
+        r = await arsenal.TOOLS[tool][1](**args)
+        brain.journal("arsenal", f"{tool} → {str(r)[:160]}")
+    except Exception as exc:
+        brain.journal("arsenal", f"{tool} en échec : {exc}")
+
+
 @app.post("/api/brain/config")
 async def brain_config(req: dict):
     return brain.save_config(req or {})

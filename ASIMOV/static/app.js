@@ -999,6 +999,8 @@ function switchTab(name) {
   if (name === "gallery") { loadGallery(); }
   if (name === "bio") { loadBiography(); }
   if (name === "isac") { loadIsac(); }
+  if (name === "codex") { loadCodex(); }
+  if (name === "arsenal") { loadArsenal(); }
   if (name === "face") { initFace3D(); }
   if (name === "admin") {
     loadKeys(); loadImagesConfig(); loadWakeupConfig(); loadPlugins();
@@ -1133,3 +1135,115 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 bootSequence();
 setInterval(refreshHealth, 30000);
+
+/* ============================ CODEX (moteur g.od) ============================ */
+
+async function loadCodex() {
+  try {
+    const s = await (await fetch("/api/codex")).json();
+    const badge = $("codex-bootstrap");
+    if (s.bootstrap === "validated") {
+      badge.textContent = `Bootstrap validé — ${s.bootstrap_score}/10`;
+      badge.className = "badge bg-success";
+    } else {
+      badge.textContent = "Bootstrap non validé";
+      badge.className = "badge bg-warning text-dark";
+    }
+    const verses = s.verses || [];
+    const readingsBy = {};
+    (s.readings || []).forEach((r) => {
+      (readingsBy[r.verse_idx] = readingsBy[r.verse_idx] || []).push(r);
+    });
+    $("codex-verses").innerHTML = verses.length
+      ? verses.slice().reverse().map((v) => {
+          const rs = readingsBy[v.idx] || [];
+          const notes = rs.map((r) =>
+            `<span class="badge bg-${r.hallucination ? "danger" : "dark"} me-1">${r.lens_lbl} ${r.avg}/10</span>`).join(" ");
+          return `<div class="border-bottom pb-2 mb-2">
+            <div class="fw-semibold">Verset n°${v.idx} — ${v.chapter}</div>
+            <div>${esc(v.text)}</div>
+            <div class="mt-1">${notes}</div>
+          </div>`;
+        }).join("")
+      : "<div class='text-muted'>Le Codex est vide — lance le bootstrap puis « Écrire un verset ».</div>";
+    $("codex-method").innerHTML =
+      `<div class="fw-semibold mb-1">Règles méthodologiques</div>` +
+      (s.rules || []).map((r) => `<div>• <b>${esc(r.name)}</b> — ${esc(r.desc)}</div>`).join("") +
+      `<div class="fw-semibold mt-2 mb-1">Lentilles (${(s.lenses || []).length})</div>` +
+      (s.lenses || []).map((l) => `<span class="badge bg-dark me-1 mb-1">${esc(l.lbl)}</span>`).join("");
+    $("codex-findings").innerHTML = (s.findings || []).length
+      ? s.findings.map((f) =>
+          `<li class="list-group-item py-1"><span class="badge bg-${f.kind === "invention" ? "success" : f.kind === "bootstrap" ? "dark" : "primary"} me-1">${f.kind}</span> ${esc(f.text)}</li>`).join("")
+      : "<li class='list-group-item py-1 text-muted'>Aucune découverte encore — les lectures à bon score en produiront.</li>";
+  } catch (e) { $("codex-verses").textContent = "Erreur : " + e; }
+}
+
+function bindCodex() {
+  [["codex-btn-bootstrap", "bootstrap"], ["codex-btn-write", "write"],
+   ["codex-btn-read", "read"], ["codex-btn-evolve", "evolve"]].forEach(
+    ([id, action]) => {
+      $(id).onclick = async () => {
+        await fetch("/api/codex/run", {method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({action})});
+        setTimeout(loadCodex, 2500);
+      };
+    });
+}
+bindCodex();
+
+/* ============================ ARSENAL (dépôts transformés) ============================ */
+
+let arsenalTools = {};
+
+async function loadArsenal() {
+  try {
+    const s = await (await fetch("/api/arsenal")).json();
+    arsenalTools = s.tools || {};
+    const sel = $("arsenal-tool");
+    if (!sel.options.length) {
+      Object.entries(arsenalTools).forEach(([k, doc]) => {
+        const o = document.createElement("option");
+        o.value = k; o.textContent = k;
+        sel.appendChild(o);
+      });
+    }
+    $("arsenal-tools-doc").innerHTML =
+      Object.entries(arsenalTools).map(([k, doc]) =>
+        `<div>• <b>${k}</b> — ${esc(doc)}</div>`).join("") +
+      `<div class="mt-2">📚 ${s.artists} styles d'artistes · 🤖 agents : ${Object.keys(s.agents || {}).join(", ")}</div>`;
+    const out = s.outputs || [];
+    $("arsenal-outputs").innerHTML = out.length
+      ? out.map((o) => {
+          let detail = "";
+          const p = o.payload || {};
+          if (o.tool === "bulk_optimize") detail = esc((p.final || "").slice(0, 600));
+          else if (o.tool === "svg_diaporama") detail = (p.frames || []).map((f) => f.svg).join("");
+          else if (o.tool === "mega_style") detail = `<b>${esc(p.style || "")}</b> — ${esc((p.scenes || []).map((x) => x.titre).join(" · "))}`;
+          else if (o.tool === "app_factory") detail = (p.apps || []).map((a) => `<b>${esc(a.nom)}</b> — ${esc(a.but)}`).join("<br>");
+          else if (o.tool === "video_analyze") detail = `${esc(p.resume || "")}<br>Hooks : ${esc((p.hooks || []).join(" · "))}`;
+          return `<div class="border-bottom pb-2 mb-2">
+            <div class="fw-semibold">${o.tool} — ${esc(o.title)} <span class="text-muted">(${new Date(o.ts * 1000).toLocaleString()})</span></div>
+            <div>${detail}</div>
+          </div>`;
+        }).join("")
+      : "<div class='text-muted'>Aucune sortie encore — choisis un outil, un sujet, et lance.</div>";
+  } catch (e) { $("arsenal-outputs").textContent = "Erreur : " + e; }
+}
+
+function bindArsenal() {
+  $("arsenal-run").onclick = async () => {
+    const tool = $("arsenal-tool").value || "mega_style";
+    const subject = $("arsenal-subject").value.trim();
+    if (!subject) { $("arsenal-subject").focus(); return; }
+    const args = tool === "bulk_optimize" ? {text: subject}
+      : tool === "video_analyze" ? {transcript: subject}
+      : tool === "app_factory" ? {theme: subject, n: 3}
+      : {subject, n: 5};
+    await fetch("/api/arsenal/run", {method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({tool, args})});
+    setTimeout(loadArsenal, 3000);
+  };
+}
+bindArsenal();
