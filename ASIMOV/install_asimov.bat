@@ -121,6 +121,20 @@ if not exist ".whisper_ready" (
 )
 
 REM =====================================================================
+REM  ETAPE 3.5 - Vendeur local des librairies web (design, 3D, animations)
+REM  Les librairies sont telechargees en local : si le CDN est bloque ou
+REM  lent, HAL fonctionne quand meme a 100 pour cent (fallback auto).
+REM =====================================================================
+echo [3.5/7] Vendeur local des librairies web (3D, graphiques, animations)...
+if not exist "static\vendor" mkdir "static\vendor"
+curl -L --silent --max-time 60 -o "static\vendor\three.min.js" https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js || echo        [WARN] three.js non telecharge, le CDN servira de secours.
+curl -L --silent --max-time 60 -o "static\vendor\chart.umd.min.js" https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js || echo        [WARN] chart.js non telecharge, le CDN servira de secours.
+curl -L --silent --max-time 60 -o "static\vendor\gsap.min.js" https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js || echo        [WARN] gsap non telecharge.
+curl -L --silent --max-time 60 -o "static\vendor\anime.min.js" https://cdn.jsdelivr.net/npm/animejs@3.2.2/lib/anime.min.js || echo        [WARN] anime.js non telecharge.
+curl -L --silent --max-time 60 -o "static\vendor\typed.min.js" https://cdn.jsdelivr.net/npm/typed.js@2.1.0/dist/typed.umd.js || echo        [WARN] typed.js non telecharge.
+echo        Vendeur OK (les fichiers locaux sont prioritaires sur le CDN).
+
+REM =====================================================================
 REM  ETAPE 4 - ffmpeg (concatenation audio)
 REM =====================================================================
 echo [4/7] Verification de ffmpeg...

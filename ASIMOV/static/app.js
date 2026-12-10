@@ -1355,6 +1355,24 @@ function bindCoach() {
   };
   $("news-go").onclick = loadNews;
   $("news-query").onkeydown = (e) => { if (e.key === "Enter") loadNews(); };
+  $("sources-digest").onclick = async () => {
+    await fetch("/api/sources/digest", {method: "POST"});
+    setTimeout(loadSources, 12000);
+  };
+  loadSources();
+}
+
+async function loadSources() {
+  const el = $("sources-list");
+  if (!el) return;
+  try {
+    const s = await (await fetch("/api/sources")).json();
+    el.innerHTML = Object.entries(s.sources || {}).map(([k, v]) => {
+      const last = s.last_call && s.last_call[k] != null
+        ? ` <span class="text-muted">(il y a ${Math.round(s.last_call[k])} s)</span>` : "";
+      return `<li class="mb-1"><strong>${esc(k)}</strong> — ${esc(v)}${last}</li>`;
+    }).join("") || "<li class='text-muted'>Aucune source.</li>";
+  } catch (e) { el.innerHTML = `<li class='text-danger'>Erreur : ${e}</li>`; }
 }
 
 async function sendCoach() {

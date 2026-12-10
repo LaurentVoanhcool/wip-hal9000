@@ -616,6 +616,28 @@ async def _coach_bg():
         brain.journal("coach", f"échec : {exc}")
 
 
+@app.get("/api/sources")
+async def sources_status():
+    import sources
+    return sources.status()
+
+
+@app.post("/api/sources/digest")
+async def sources_digest_ep():
+    import sources
+    asyncio.create_task(_sources_bg())
+    return {"started": True}
+
+
+async def _sources_bg():
+    import sources
+    try:
+        r = await sources.auto_digest()
+        brain.journal("monde", str(r)[:140])
+    except Exception as exc:
+        brain.journal("monde", f"échec : {exc}")
+
+
 @app.get("/api/chart")
 async def chart_history():
     import charts
