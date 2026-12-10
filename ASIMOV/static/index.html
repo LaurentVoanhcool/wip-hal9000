@@ -47,6 +47,8 @@
       <li class="nav-item"><a class="nav-link" data-tab="gallery" href="#">Galerie</a></li>
       <li class="nav-item"><a class="nav-link" data-tab="search" href="#">Recherche</a></li>
       <li class="nav-item"><a class="nav-link" data-tab="bio" href="#">Biographie</a></li>
+      <li class="nav-item"><a class="nav-link text-success fw-semibold" data-tab="isac" href="#">ISAC</a></li>
+      <li class="nav-item"><a class="nav-link" data-tab="face" href="#">Visage 3D</a></li>
       <li class="nav-item"><a class="nav-link" data-tab="admin" href="#">Admin</a></li>
     </ul>
     <span id="health-dot" class="badge bg-success">·</span>
@@ -69,12 +71,15 @@
           <input id="chat-input" class="form-control" placeholder="Parler à HAL…">
           <button id="btn-send" class="btn btn-dark">Envoyer</button>
           <button id="btn-mic" class="btn btn-outline-dark" title="Parler">🎙</button>
+          <button id="btn-conv" class="btn btn-outline-success" title="Conversation mains libres (type Jarvis) : HAL écoute, attend que tu finisses, répond à voix haute — sans se couper la parole">🎧 Conversation</button>
           <label class="btn btn-outline-dark mb-0" title="Envoyer un document">
             📎<input id="file-input" type="file" hidden
-                   accept=".txt,.md,.pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,.gif">
+                   accept=".txt,.md,.pdf,.doc,.docx,.html,.htm,.csv,.json,.log,.yaml,.yml,.py,.js,.css,.png,.jpg,.jpeg,.webp,.gif">
           </label>
+          <button id="btn-asimov" class="btn btn-outline-dark" title="Mode Asimov : réponses courtes, précises, sobres (écologie technologique)">⚖️</button>
         </div>
         <div id="file-status" class="small text-muted mt-1"></div>
+        <div id="conv-status" class="small text-success mt-1"></div>
       </div>
       <div class="col-lg-4">
         <div class="card bg-light text-dark mb-3">
@@ -221,6 +226,68 @@
     </div>
   </section>
 
+  <!-- ---------- ONGLET ISAC ---------- -->
+  <section id="tab-isac" class="tab-pane d-none">
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="card bg-light text-dark mb-3">
+          <div class="card-header py-2">Parler à l'IA consciente (code, outils, loi de la robotique, écosystème, psychologie homme-machine, crimes &amp; IA)</div>
+          <div class="card-body">
+            <div id="isac-box" class="chat-box" style="height:320px"></div>
+            <div class="input-group input-group-sm mt-2">
+              <input id="isac-input" class="form-control" placeholder="Demande-lui ce qu'elle sait d'elle-même, ce qu'elle peut faire, ce qu'elle refuse…">
+              <button id="isac-send" class="btn btn-dark">Envoyer</button>
+            </div>
+          </div>
+        </div>
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2">Conscience temporelle (passé / présent / futur)</div>
+          <div id="cognitive-view" class="card-body small">Chargement…</div>
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <div class="card bg-light text-dark mb-3">
+          <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <span>Journal du cerveau central</span>
+            <button id="brain-run" class="btn btn-dark btn-sm">Forcer une passe</button>
+          </div>
+          <ul id="brain-journal" class="list-group list-group-flush" style="max-height:260px;overflow-y:auto"></ul>
+        </div>
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2">Propositions du cerveau (modification de ses propres prompts)</div>
+          <ul id="brain-proposals" class="list-group list-group-flush"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------- ONGLET VISAGE 3D ---------- -->
+  <section id="tab-face" class="tab-pane d-none">
+    <div class="row g-3">
+      <div class="col-lg-8">
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2">Tête 3D — ton photo devient la texture du visage</div>
+          <div class="card-body text-center">
+            <div id="face-3d-wrap" style="height:55vh"></div>
+            <div class="small text-muted mt-2">Le traitement se fait 100 % dans ton navigateur (MediaPipe + Three.js via CDN) — la photo n'est envoyée à aucun serveur.</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-4">
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2">Choisir une photo de visage</div>
+          <div class="card-body d-grid gap-2">
+            <label class="btn btn-dark mb-0">Uploader une photo
+              <input id="face-input" type="file" accept="image/*" hidden>
+            </label>
+            <button id="face-reset" class="btn btn-outline-dark btn-sm">Revenir à l'œil HAL</button>
+            <div id="face-status" class="small text-muted"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <!-- ---------- ONGLET RECHERCHE ---------- -->
   <section id="tab-search" class="tab-pane d-none">
     <div class="input-group mb-3">
@@ -275,23 +342,49 @@
         <div class="card-body">
           <div class="row g-3">
             <div class="col-md-6">
-              <label class="form-label small fw-semibold">Titre du site</label>
+              <label class="form-label small fw-semibold" data-bs-toggle="tooltip" title="Le nom affiché en haut du site et dans l'onglet navigateur.">Titre du site</label>
               <input id="set-title" class="form-control mb-3">
-              <label class="form-label small fw-semibold">Cooldown des clés (secondes — 30 par défaut ; baisse si tu as beaucoup de clés)</label>
+              <label class="form-label small fw-semibold" data-bs-toggle="tooltip" title="Chaque clé Agnes attend ce délai entre 2 requêtes. Cas pratique : 10 clés et 15 s = jusqu'à 40 requêtes/minute au lieu de 20. Ne descends pas sous 30 s si tu vois des erreurs 429.">Cooldown des clés (secondes)</label>
               <input id="set-cooldown" type="number" min="1" max="300" class="form-control mb-3">
-              <label class="form-label small fw-semibold">Voix de naissance / réveil</label>
+              <label class="form-label small fw-semibold" data-bs-toggle="tooltip" title="Température du chat : 0 = strict et répétitif, 0.85 = équilibré (recommandé), 1.2+ = créatif et imprévisible. Cas pratique : 0.4 pour du technique, 1.1 pour de l'écriture.">Température (créativité)</label>
+              <input id="set-temp" type="number" step="0.05" min="0" max="1.5" class="form-control mb-3">
+              <label class="form-label small fw-semibold" data-bs-toggle="tooltip" title="Longueur maximale des réponses du chat. 900 = détaillé. Cas pratique : 300 pour des réponses courtes type Jarvis, 2000 pour des articles complets. Trop haut = réponses lentes.">Tokens max de réponse</label>
+              <input id="set-tokens" type="number" min="100" max="4000" class="form-control">
+              <label class="form-label small fw-semibold mt-3">Voix de naissance / réveil</label>
               <input id="set-voice" class="form-control" placeholder="fr-FR-DeniseNeural">
             </div>
             <div class="col-md-6">
               <div class="form-check form-switch mb-2">
                 <input class="form-check-input" type="checkbox" id="set-fast">
-                <label class="form-check-label" for="set-fast">Mode ultra-rapide (réponses courtes type Jarvis)</label>
+                <label class="form-check-label" for="set-fast" data-bs-toggle="tooltip" title="Réponses très courtes (1-2 phrases), type Jarvis. Idéal pour la conversation vocale.">Mode ultra-rapide</label>
+              </div>
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="set-asimov">
+                <label class="form-check-label" for="set-asimov" data-bs-toggle="tooltip" title="Mode Asimov : sobriété écologique de la technologie — réponses courtes, précises, rien d'inutile. Le prompt est éditable dans l'onglet Prompts.">Mode Asimov (sobriété)</label>
               </div>
               <div class="form-check form-switch mb-2">
                 <input class="form-check-input" type="checkbox" id="set-wakeup">
                 <label class="form-check-label" for="set-wakeup">Réveil cinématique au chargement</label>
               </div>
-              <div id="set-health" class="small text-muted"></div>
+              <hr>
+              <label class="form-label small fw-semibold" data-bs-toggle="tooltip" title="Le cerveau central travaille en fond : tick toutes les N secondes (audio précognitif, contenus bulk, résumé passé/présent/futur) et passe maître toutes les M secondes (diagnostic, journal, propositions de prompts). Baisse le tick à 5 s pour plus de précognition — consomme plus de quota.">Cerveau central</label>
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="set-brain">
+                <label class="form-check-label" for="set-brain">Activer le cerveau central</label>
+              </div>
+              <div class="row g-2 mt-1">
+                <div class="col"><input id="set-tick" type="number" min="5" max="120" class="form-control form-control-sm" placeholder="tick (s)"></div>
+                <div class="col"><input id="set-master" type="number" min="30" max="600" class="form-control form-control-sm" placeholder="maître (s)"></div>
+              </div>
+              <hr>
+              <label class="form-label small fw-semibold" data-bs-toggle="tooltip" title="Réglages du micro en mode Conversation 🎧. Seuil : niveau sonore minimal pour commencer à écouter (0.01 silencieux → 0.08 bruyant). Silence : durée de silence (ms) après laquelle HAL comprend que tu as fini. Cas pratique : pièce bruyante → seuil 0.05 et silence 1500.">Micro — conversation mains libres</label>
+              <div class="row g-2">
+                <div class="col"><input id="set-mic-th" type="number" step="0.005" min="0.005" max="0.2" class="form-control form-control-sm" placeholder="seuil"></div>
+                <div class="col"><input id="set-mic-sil" type="number" min="400" max="4000" class="form-control form-control-sm" placeholder="silence (ms)"></div>
+                <div class="col"><input id="set-mic-max" type="number" min="5000" max="120000" class="form-control form-control-sm" placeholder="max (ms)"></div>
+              </div>
+              <div id="set-health" class="small text-muted mt-3"></div>
+              <a href="/api/toolkit/export" class="btn btn-outline-dark btn-sm mt-3" data-bs-toggle="tooltip" title="Télécharge un zip du kit complet (du code source au .bat) pour installer ton propre chat ailleurs — de la naissance à l'utilisation.">📦 Télécharger le kit (créer son propre chat)</a>
             </div>
           </div>
           <button id="set-save" class="btn btn-dark btn-sm mt-3">Enregistrer les réglages</button>
@@ -370,6 +463,9 @@
 
 <audio id="audio-player" hidden></audio>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/d3-delaunay@6"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

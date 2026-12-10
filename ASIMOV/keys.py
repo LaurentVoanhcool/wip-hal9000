@@ -39,6 +39,7 @@ AGNES_IMAGE_MODEL = "agnes-image-2.5-flash"
 DEFAULT_COOLDOWN_SEC = 30.0
 BACKOFF_BASE = 5.0
 BACKOFF_MAX = 300.0
+AUTH_BLOCK_SEC = 1800.0
 
 
 def cooldown_sec() -> float:
@@ -132,6 +133,10 @@ class KeyPool:
         deadline = time.monotonic() + timeout
         async with cond:
             while True:
+                if self.all_auth_blocked():
+                    raise RuntimeError(
+                        "Toutes les clés API sont rejetées (401/403). "
+                        "Vérifie api_keys.txt.")
                 key = self._pick_free()
                 if key is not None:
                     key.last_used = time.monotonic()
@@ -173,6 +178,17 @@ class KeyPool:
 
     def mark_fail(self, key: _Key) -> None:
         key.fail_count += 1
+
+    def mark_auth_fail(self, key: _Key) -> None:
+        key.fail_count += 1
+        key.blocked_until = time.monotonic() + AUTH_BLOCK_SEC
+        logger.warning("Clé %s : rejetée (401/403), bloquée %ds.",
+                       key.mask(), int(AUTH_BLOCK_SEC))
+
+    def all_auth_blocked(self) -> bool:
+        now = time.monotonic()
+        return bool(self._keys) and all(
+            k.blocked_until > now + 60.0 for k in self._keys)
 
     async def stats(self) -> dict:
         self._sync_reload()

@@ -52,6 +52,12 @@ async def call_llm(system: str, user: str,
                 pool.mark_429(key)
                 await pool.release_notify()
                 continue
+            if r.status_code in (401, 403):
+                pool.mark_auth_fail(key)
+                await pool.release_notify()
+                logger.warning("LLM %s : clé rejetée (HTTP %s).",
+                               model, r.status_code)
+                continue
             if r.status_code != 200:
                 pool.mark_fail(key)
                 await pool.release_notify()
