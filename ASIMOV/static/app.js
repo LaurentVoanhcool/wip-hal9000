@@ -26,6 +26,29 @@ document.addEventListener("click", (e) => {
 
 let birthSkipped = false;
 
+/* Échappatoire globale : le bouton « Passer › » est affiché sur TOUT
+   l'écran de naissance (portail, formulaire, lecture). Un clic sort
+   toujours vers le chat, quoi qu'il arrive — jamais de page prison. */
+function bindBirthEscape() {
+  const skip = $("birth-skip");
+  if (!skip) return;
+  skip.onclick = async () => {
+    birthSkipped = true;
+    try { player.pause(); } catch {}
+    for (const url of ["/api/birth/skip", "/api/wakeup/skip"]) {
+      try { await fetch(url, { method: "POST" }); } catch {}
+    }
+    ["birth-gate", "birth-form-wrap", "birth-play"].forEach((id) => {
+      const el = $(id);
+      if (el) el.classList.add("d-none");
+    });
+    setPhase(null);
+    setBirthProgress(1);
+    localStorage.setItem("hal_installed", "1");
+    enterApp();
+  };
+}
+
 function setPhase(name) {
   const el = $("birth-phase");
   if (!el) return;
@@ -110,14 +133,7 @@ async function showBirthForm() {
 async function playSequence(kind) {
   birthSkipped = false;
   $("birth-play").classList.remove("d-none");
-  const skip = $("birth-skip");
-  skip.onclick = async () => {
-    birthSkipped = true;
-    player.pause();
-    try { await fetch(kind === "birth" ? "/api/birth/skip"
-                                       : "/api/wakeup/skip",
-                    { method: "POST" }); } catch {}
-  };
+  bindBirthEscape();
   setBirthProgress(0.02);
   const url = kind === "birth" ? "/api/birth/segments" : "/api/wakeup/segments";
   if (kind === "wakeup") {
@@ -128,8 +144,16 @@ async function playSequence(kind) {
   }
   let since = -1;
   let played = 0;
+  let lastSegmentAt = Date.now();
   const t0 = Date.now();
   const timeout = kind === "birth" ? 600000 : 180000;
+  const STALL_MS = 90000;
+  const stallNow = () => (played > 0 ? 45000 : STALL_MS);
+  const stallMessage = () => {
+    const el = $("birth-subtitle");
+    if (el) el.textContent = "(la séquence n'avance plus — HAL passe en "
+      + "mode chat ; tu pourras la revoir dans l'admin)";
+  };
   const sleepFast = () => new Promise((r) => {
     const id = setInterval(() => {
       if (birthSkipped) { clearInterval(id); r(); }
@@ -141,10 +165,17 @@ async function playSequence(kind) {
     try {
       data = await (await fetch(`${url}?since=${since}`)).json();
     } catch { await sleep(2000); continue; }
+    if (data.segments && data.segments.length) lastSegmentAt = Date.now();
+    if (Date.now() - lastSegmentAt > stallNow()) {
+      stallMessage();
+      await sleep(3000);
+      break;
+    }
     for (const seg of data.segments) {
       if (birthSkipped) break;
       since = Math.max(since, seg.seq);
       played += 1;
+      lastSegmentAt = Date.now();
       if (seg.phase) setPhase(seg.phase);
       setBirthProgress(0.05 + Math.min(0.95, played / (kind === "birth" ? 20 : 8)));
       typedSubtitle(seg.text);
@@ -1368,6 +1399,7 @@ $("plugins-reload").onclick = async () => {
 
 function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
+bindBirthEscape();
 bootSequence();
 setInterval(refreshHealth, 30000);
 
