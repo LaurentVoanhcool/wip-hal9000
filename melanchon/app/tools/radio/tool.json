@@ -1,0 +1,8 @@
+{
+  "id": "radio",
+  "nom": "Radio",
+  "emoji": "📻",
+  "description": "Deux IA dialoguent sur un sujet, chaque replique est generee en voix (edge-tts).",
+  "version": "1.0",
+  "route": "run"
+}

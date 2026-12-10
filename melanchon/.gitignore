@@ -1,0 +1,7 @@
+app/api_keys.txt
+app/data/
+app/tts/
+app/images/
+app/arsenal/
+app/__pycache__/
+venv/

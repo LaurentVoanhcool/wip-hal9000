@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MELANCHON</title>
+<style>
+:root{--bg:#0b0f0c;--pan:#111913;--bord:#1f2f24;--acc:#3ddc84;--txt:#d9e6dc;--dim:#7d9384;--rouge:#e05c5c}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font-family:Consolas,Menlo,monospace;font-size:14px;height:100vh;display:flex;flex-direction:column}
+h1,h2{font-weight:normal;letter-spacing:.08em}
+button{background:var(--pan);border:1px solid var(--bord);color:var(--txt);padding:7px 14px;cursor:pointer;font-family:inherit;border-radius:4px}
+button:hover{border-color:var(--acc);color:var(--acc)}
+button.acc{background:var(--acc);color:#06130b;border-color:var(--acc);font-weight:bold}
+button:disabled{opacity:.4;cursor:default}
+input,textarea,select{background:#0d130f;border:1px solid var(--bord);color:var(--txt);padding:8px;font-family:inherit;border-radius:4px;width:100%}
+textarea{resize:vertical}
+#bar{display:flex;align-items:center;gap:4px;padding:8px 12px;border-bottom:1px solid var(--bord);background:var(--pan);flex-wrap:wrap}
+#bar .logo{color:var(--acc);margin-right:10px;font-weight:bold}
+#bar .tab{padding:6px 12px;cursor:pointer;border-radius:4px;color:var(--dim)}
+#bar .tab:hover{color:var(--txt)}
+#bar .tab.on{background:var(--bord);color:var(--acc)}
+#bar .cle{margin-left:auto;color:var(--dim);font-size:12px}
+.page{display:none;flex:1;overflow:auto;padding:18px}
+.page.on{display:block}
+/* wizard */
+#wiz{position:fixed;inset:0;background:var(--bg);z-index:50;display:flex;align-items:center;justify-content:center}
+#wiz .carte{width:min(640px,92vw);max-height:92vh;overflow:auto;background:var(--pan);border:1px solid var(--bord);border-radius:8px;padding:26px}
+#wiz label{display:block;color:var(--dim);margin:14px 0 4px;font-size:12px}
+#wiz h1{color:var(--acc);margin-bottom:6px}
+#wiz .sous{color:var(--dim);font-size:12px;margin-bottom:10px}
+.message-ok{color:var(--acc)}
+.message-ko{color:var(--rouge)}
+/* chat */
+#chatbox{display:flex;flex-direction:column;height:100%;max-width:860px;margin:0 auto}
+#fil{flex:1;overflow:auto;padding:8px 4px}
+.bulle{margin:10px 0;padding:10px 14px;border-radius:8px;max-width:85%;white-space:pre-wrap;line-height:1.5}
+.bulle.moi{background:var(--bord);margin-left:auto}
+.bulle.elle{background:var(--pan);border:1px solid var(--bord)}
+.bulle .trace{color:var(--dim);font-size:11px;margin-top:6px}
+#saisieZone{display:flex;gap:8px;padding-top:10px}
+#saisie{flex:1}
+audio{width:100%;margin-top:6px;height:32px}
+.carte{background:var(--pan);border:1px solid var(--bord);border-radius:8px;padding:16px;margin:10px 0}
+.ligne{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.petit{color:var(--dim);font-size:12px}
+.tag-ok{color:var(--acc)}
+.tag-ko{color:var(--rouge)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.codeEdit{width:100%;height:420px;font-family:inherit;font-size:12px}
+</style>
+</head>
+<body>
+
+<div id="wiz">
+  <div class="carte">
+    <h1>MELANCHON</h1>
+    <div class="sous">Premiere rencontre. Six reponses, tes cles, et je cree ton IA dediee.</div>
+    <div id="wizChamps"></div>
+    <label>Vos cles API Agnes (une par ligne, elles restent sur votre PC)</label>
+    <textarea id="wizCles" rows="6" placeholder="sk-..."></textarea>
+    <div class="ligne" style="margin-top:16px">
+      <button class="acc" id="wizGo">Creer mon IA</button>
+      <button id="wizTest">Tester les cles</button>
+      <span id="wizMsg" class="petit"></span>
+    </div>
+  </div>
+</div>
+
+<div id="bar">
+  <span class="logo">MELANCHON</span>
+  <span class="tab on" data-p="chat">Chat</span>
+  <span class="tab" data-p="outils">Outils</span>
+  <span class="tab" data-p="code">Code</span>
+  <span class="tab" data-p="memoire">Memoire</span>
+  <span class="tab" data-p="arsenal">Arsenal</span>
+  <span class="tab" data-p="admin">Admin</span>
+  <span class="cle" id="cleCompteur"></span>
+</div>
+
+<div class="page on" id="p-chat">
+  <div id="chatbox">
+    <div class="ligne">
+      <select id="selPersona" style="width:auto"></select>
+      <select id="selChain" style="width:auto">
+        <option value="direct">direct</option>
+        <option value="cot">reflexion pas a pas</option>
+        <option value="tot">arbre + juge</option>
+        <option value="reflexion">brouillon -> controle -> final</option>
+        <option value="debate">debat pour/contre</option>
+        <option value="socratic">socratique</option>
+        <option value="plan">plan -> execution</option>
+      </select>
+    </div>
+    <div id="fil"></div>
+    <div id="saisieZone">
+      <input id="saisie" placeholder="ecrire...">
+      <button id="btnMic">🎤</button>
+      <button class="acc" id="btnEnv">Envoyer</button>
+    </div>
+  </div>
+</div>
+
+<div class="page" id="p-outils"><h2>Outils</h2>
+  <div class="petit">Active un outil, teste-le. Cree-en un avec l IA : elle connait tes capacites Agnes.</div>
+  <div id="listeOutils" class="grid"></div>
+  <div class="carte">
+    <h2>Creer un outil avec l IA</h2>
+    <div class="ligne"><input id="ocNom" placeholder="nom" style="max-width:220px">
+    <input id="ocBut" placeholder="ce qu il doit faire..." style="flex:1;min-width:200px">
+    <button class="acc" id="ocGo">Creer</button></div>
+    <div id="ocMsg" class="petit"></div>
+  </div>
+</div>
+
+<div class="page" id="p-code"><h2>Code source</h2>
+  <div class="petit">Tu peux modifier ton propre code. Chaque sauvegarde fait un backup, rollback possible. Pour un .py : ferme la fenetre noire puis relance lfi.bat.</div>
+  <div class="ligne" style="margin:10px 0">
+    <select id="codeFichier" style="max-width:420px"></select>
+    <button id="codeCharger">Charger</button>
+    <button class="acc" id="codeSauver">Sauvegarder (backup auto)</button>
+    <button id="codeRollback">Annuler la derniere modif</button>
+  </div>
+  <textarea id="codeZone" class="codeEdit" spellcheck="false"></textarea>
+  <div id="codeMsg" class="petit"></div>
+</div>
+
+<div class="page" id="p-memoire"><h2>Memoire</h2>
+  <div class="ligne"><input id="memQ" placeholder="chercher..." style="max-width:340px"><button id="memGo">Chercher</button></div>
+  <div id="memListe"></div>
+</div>
+
+<div class="page" id="p-arsenal"><h2>Arsenal GitHub</h2>
+  <div class="petit">Des depots fiables a cloner pour etendre ma puissance : agents, auto-programmation, design.</div>
+  <div id="listeArsenal" class="grid"></div>
+</div>
+
+<div class="page" id="p-admin"><h2>Admin</h2>
+  <div class="carte"><h2>Capacites Agnes</h2><div id="capsListe"></div>
+    <div class="ligne" style="margin-top:10px">
+      <button id="pbRpm">Sonder RPM reel</button>
+      <button id="pbI2t">Sonder img2txt</button>
+      <button id="pbI2i">Sonder img2img</button>
+      <button id="pbVid">Sonder video</button>
+      <button id="pbCles">Tester toutes les cles</button>
+    </div>
+    <div id="pbMsg" class="petit"></div>
+  </div>
+  <div class="carte"><h2>Profil</h2><div id="admProfil"></div>
+    <button id="admProfilSave" class="acc">Enregistrer le profil</button></div>
+  <div class="carte"><h2>Reglages du noyau</h2><div id="admConfig"></div>
+    <button id="admConfigSave" class="acc">Enregistrer les reglages</button></div>
+  <div class="carte"><h2>Cles API Agnes</h2>
+    <div id="admClesInfo" class="petit"></div>
+    <textarea id="admCles" rows="5" placeholder="une cle par ligne"></textarea>
+    <button id="admClesSave" class="acc">Enregistrer les cles</button></div>
+</div>
+
+<script>
+"use strict";
+var ETAT = null;
+function $(id){return document.getElementById(id);}
+function esc(s){var d=document.createElement("div");d.textContent=String(s==null?"":s);return d.innerHTML;}
+
+function api(chemin, corps, methode){
+  return fetch(chemin, {
+    method: methode || (corps===undefined ? "GET" : "POST"),
+    headers: {"Content-Type":"application/json"},
+    body: corps===undefined ? undefined : JSON.stringify(corps)
+  }).then(function(r){
+    return r.json().then(function(j){
+      if(!r.ok || j.detail){ throw new Error(typeof j.detail==="string"?j.detail:("HTTP "+r.status)); }
+      return j;
+    });
+  });
+}
+
+// ---- onglets
+var onglets = document.querySelectorAll("#bar .tab");
+for(var i=0;i<onglets.length;i++){
+  onglets[i].onclick = function(){
+    document.querySelectorAll("#bar .tab").forEach(function(t){t.classList.remove("on");});
+    document.querySelectorAll(".page").forEach(function(p){p.classList.remove("on");});
+    this.classList.add("on");
+    $("p-"+this.dataset.p).classList.add("on");
+  };
+}
+
+// ---- wizard
+function wizardConstruit(champs, profil){
+  var z = $("wizChamps"); z.innerHTML = "";
+  Object.keys(champs).forEach(function(c){
+    var lab = document.createElement("label");
+    lab.textContent = champs[c];
+    var inp = document.createElement("input");
+    inp.id = "wf-"+c; inp.value = profil[c] || "";
+    z.appendChild(lab); z.appendChild(inp);
+  });
+}
+$("wizTest").onclick = function(){
+  var cles = $("wizCles").value.split("\n").filter(function(l){return l.trim().length>10;});
+  $("wizMsg").textContent = "sonde de "+cles.length+" cle(s)...";
+  api("/api/setup", {profil:{}, cles:$("wizCles").value}).then(function(){
+    return api("/api/keys/test", {});
+  }).then(function(r){
+    $("wizMsg").textContent = r.vivantes+"/"+r.total+" cles vivantes";
+    $("wizMsg").className = r.vivantes>0 ? "message-ok petit" : "message-ko petit";
+  }).catch(function(e){ $("wizMsg").textContent = e.message; });
+};
+$("wizGo").onclick = function(){
+  var profil = {};
+  Object.keys(ETAT.champs_profil||{}).forEach(function(c){
+    var el = $("wf-"+c); if(el){ profil[c] = el.value; }
+  });
+  if(!profil.appel){ $("wizMsg").textContent = "dis-moi au moins comment je dois t appeler"; return; }
+  $("wizMsg").textContent = "installation...";
+  api("/api/setup", {profil:profil, cles:$("wizCles").value}).then(function(r){
+    if(r.keys<1){ $("wizMsg").textContent = "aucune cle valide — colle au moins une cle Agnes"; return; }
+    $("wizMsg").textContent = "je cree ton IA dediee...";
+    return api("/api/setup/generate", {});
+  }).then(function(r){
+    if(!r){ return; }
+    $("wizMsg").textContent = "nee : "+r.persona.nom+". Bienvenue.";
+    setTimeout(chargerEtat, 900);
+  }).catch(function(e){ $("wizMsg").textContent = e.message; });
+};
+
+// ---- etat global
+function chargerEtat(){
+  api("/api/state").then(function(st){
+    ETAT = st;
+    $("cleCompteur").textContent = st.keys+" cle(s) · RPM reel "+((ETAT.config&&ETAT.config.dernier_rpm)||"");
+    wizardConstruit(st.champs_profil, st.profil);
+    if(!st.setup_done){ $("wiz").style.display = "flex"; }
+    else { $("wiz").style.display = "none"; }
+    personasRemplir(st.personas);
+    outilsRafraichir();
+    capsRafraichir(st.capacites);
+    adminProfil(st.profil, st.champs_profil);
+    adminConfig(st.config);
+    adminCles(st.keys);
+    arsenalRafraichir();
+    codeRafraichir();
+  }).catch(function(e){
+    $("cleCompteur").textContent = "serveur injoignable";
+  });
+}
+
+// ---- chat
+var HIST = [];
+function personasRemplir(personas){
+  var sel = $("selPersona"); sel.innerHTML = "";
+  Object.keys(personas).forEach(function(k){
+    var o = document.createElement("option");
+    o.value = k; o.textContent = personas[k].emoji+" "+personas[k].nom;
+    if(k==="dediee"){ o.selected = true; }
+    sel.appendChild(o);
+  });
+}
+function bulle(classe, txt, trace, audio){
+  var b = document.createElement("div");
+  b.className = "bulle "+classe;
+  b.innerHTML = esc(txt);
+  if(trace){ var t = document.createElement("div"); t.className="trace"; t.textContent=trace.join(" | "); b.appendChild(t); }
+  if(audio){ var a = document.createElement("audio"); a.controls = true; a.src = audio; b.appendChild(a); }
+  $("fil").appendChild(b);
+  $("fil").scrollTop = $("fil").scrollHeight;
+  return b;
+}
+function envoyer(){
+  var m = $("saisie").value.trim();
+  if(!m){ return; }
+  $("saisie").value = "";
+  bulle("moi", m);
+  $("btnEnv").disabled = true;
+  api("/api/chat", {message:m, persona:$("selPersona").value,
+                    chain:$("selChain").value, history:HIST}).then(function(r){
+    HIST.push({role:"user", content:m});
+    HIST.push({role:"assistant", content:r.reply});
+    HIST = HIST.slice(-20);
+    bulle("elle", r.reply, r.steps, r.audio ? r.audio : null);
+    $("cleCompteur").textContent = ETAT && ETAT.keys ? ETAT.keys+" cle(s)" : "";
+    $("cleCompteur").textContent = "RPM reel "+r.rpm_reel;
+  }).catch(function(e){
+    bulle("elle", "Erreur : "+e.message);
+  }).finally(function(){ $("btnEnv").disabled = false; });
+}
+$("btnEnv").onclick = envoyer;
+$("saisie").addEventListener("keydown", function(ev){
+  if(ev.key==="Enter"){ envoyer(); }
+});
+$("btnMic").onclick = function(){
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ alert("micro non supporte par ce navigateur"); return; }
+  var rec = new SR();
+  rec.lang = "fr-FR";
+  rec.onresult = function(ev){ $("saisie").value = ev.results[0][0].transcript; };
+  rec.start();
+};
+
+// ---- outils
+function outilsRafraichir(){
+  api("/api/tools").then(function(r){
+    var z = $("listeOutils"); z.innerHTML = "";
+    Object.keys(r.outils).forEach(function(id){
+      var o = r.outils[id];
+      var c = document.createElement("div"); c.className = "carte";
+      c.innerHTML = "<h2>"+esc(o.emoji+" "+o.nom)+" "
+        +(o.actif?'<span class="tag-ok">actif</span>':'<span class="petit">inactif</span>')
+        +(o.charge?'':' <span class="tag-ko">non charge</span>')
+        +"</h2><div class=petit>"+esc(o.description)+"</div>";
+      var b1 = document.createElement("button");
+      b1.textContent = o.actif ? "desactiver" : "activer";
+      b1.onclick = function(){
+        api("/api/tools/"+id+"/toggle", {actif:!o.actif}).then(outilsRafraichir)
+          .catch(function(e){ alert(e.message); });
+      };
+      var b2 = document.createElement("button");
+      b2.textContent = "tester";
+      b2.onclick = function(){
+        api("/api/tools/"+id+"/run", {}).then(function(res){
+          $("ocMsg").textContent = JSON.stringify(res).slice(0,300);
+        }).catch(function(e){ $("ocMsg").textContent = "test : "+e.message; });
+      };
+      c.appendChild(b1); c.appendChild(b2);
+      z.appendChild(c);
+    });
+  });
+}
+$("ocGo").onclick = function(){
+  $("ocMsg").textContent = "l IA ecrit l outil...";
+  api("/api/tools/create", {nom:$("ocNom").value, but:$("ocBut").value})
+    .then(function(r){
+      $("ocMsg").textContent = r.ok ? ("outil "+r.id+" cree et actif") : ("cree mais erreur : "+r.erreur);
+      outilsRafraichir();
+    }).catch(function(e){ $("ocMsg").textContent = e.message; });
+};
+
+// ---- code
+function codeRafraichir(){
+  api("/api/code").then(function(r){
+    var sel = $("codeFichier"); sel.innerHTML = "";
+    r.fichiers.forEach(function(f){
+      var o = document.createElement("option"); o.value = f; o.textContent = f;
+      sel.appendChild(o);
+    });
+  });
+}
+$("codeCharger").onclick = function(){
+  api("/api/code/read", {chemin:$("codeFichier").value}).then(function(r){
+    $("codeZone").value = r.contenu;
+    $("codeMsg").textContent = "";
+  });
+};
+$("codeSauver").onclick = function(){
+  api("/api/code/save", {chemin:$("codeFichier").value, contenu:$("codeZone").value})
+    .then(function(r){
+      $("codeMsg").textContent = "sauvegarde ok (backup "+r.backup+"). Relance : "+r.relance;
+      codeRafraichir();
+    }).catch(function(e){ $("codeMsg").textContent = e.message; });
+};
+$("codeRollback").onclick = function(){
+  api("/api/code/rollback", {chemin:$("codeFichier").value}).then(function(r){
+    $("codeMsg").textContent = "restaure depuis "+r.restaure_depuis+" — recharge la page ou relance";
+    $("codeCharger").onclick();
+  }).catch(function(e){ $("codeMsg").textContent = e.message; });
+};
+
+// ---- memoire
+$("memGo").onclick = function(){
+  api("/api/memoire?q="+encodeURIComponent($("memQ").value)).then(function(r){
+    var z = $("memListe"); z.innerHTML = "";
+    (r.resultats||[]).forEach(function(m){
+      var c = document.createElement("div"); c.className = "carte";
+      c.innerHTML = "<span class=petit>"+esc(m.horodatage)+" · "+esc(m.tiroir)
+        +" · "+esc(m.temps)+"</span><div>"+esc(m.contenu.slice(0,400))+"</div>";
+      z.appendChild(c);
+    });
+    if(!(r.resultats||[]).length){ z.innerHTML = "<div class=petit>rien trouve</div>"; }
+  });
+};
+
+// ---- arsenal
+function arsenalRafraichir(){
+  api("/api/arsenal").then(function(r){
+    var z = $("listeArsenal"); z.innerHTML = "";
+    r.depots.forEach(function(d){
+      var c = document.createElement("div"); c.className = "carte";
+      c.innerHTML = "<h2>"+esc(d.nom)+"</h2><div class=petit>"+esc(d.role)+"</div>"
+        +(d.clone?'<span class="tag-ok">clone : '+esc(d.clone)+"</span>":"");
+      var b = document.createElement("button");
+      b.textContent = d.clone ? "deja clone — recloner" : "cloner";
+      b.onclick = function(){
+        b.disabled = true; b.textContent = "clonage...";
+        api("/api/arsenal/clone", {id:d.id}).then(function(){
+          b.textContent = "clone ok"; arsenalRafraichir();
+        }).catch(function(e){ b.textContent = e.message; b.disabled=false; });
+      };
+      c.appendChild(b);
+      z.appendChild(c);
+    });
+  });
+}
+
+// ---- admin
+function capsRafraichir(caps){
+  var z = $("capsListe"); z.innerHTML = "";
+  Object.keys(caps).forEach(function(k){
+    var v = caps[k];
+    var ok = v.etat==="confirme";
+    var d = document.createElement("div");
+    d.innerHTML = "<span class='"+(ok?"tag-ok":"petit")+"'>"+esc(k)+"</span> : "
+      +esc(v.etat)+(v.rpm?" · "+v.rpm+" rpm":"");
+    z.appendChild(d);
+  });
+}
+function adminProfil(prof, champs){
+  var z = $("admProfil"); z.innerHTML = "";
+  Object.keys(champs).forEach(function(c){
+    var lab = document.createElement("label"); lab.className="petit";
+    lab.textContent = champs[c];
+    var inp = document.createElement("input");
+    inp.id = "ap-"+c; inp.value = prof[c] || "";
+    z.appendChild(lab); z.appendChild(inp);
+  });
+}
+$("admProfilSave").onclick = function(){
+  var profil = {};
+  Object.keys(ETAT.champs_profil).forEach(function(c){
+    profil[c] = ($("ap-"+c)||{}).value || "";
+  });
+  api("/api/setup", {profil:profil, cles:""}).then(function(){
+    $("pbMsg").textContent = "profil enregistre";
+  });
+};
+function adminConfig(cfg){
+  var z = $("admConfig"); z.innerHTML = "";
+  [["pause_429","pause entre 2 essais de cle (429), secondes"],
+   ["temperature","temperature"],
+   ["max_tokens","max tokens"],
+   ["timeout_llm","timeout LLM, secondes"]].forEach(function(pair){
+    var lab = document.createElement("label"); lab.className="petit";
+    lab.textContent = pair[1];
+    var inp = document.createElement("input");
+    inp.id = "ac-"+pair[0]; inp.value = cfg[pair[0]];
+    z.appendChild(lab); z.appendChild(inp);
+  });
+}
+$("admConfigSave").onclick = function(){
+  var patch = {};
+  ["pause_429","temperature","max_tokens","timeout_llm"].forEach(function(k){
+    var v = $("ac-"+k).value;
+    patch[k] = k==="temperature" ? parseFloat(v) : parseInt(v, 10);
+  });
+  api("/api/config", {patch:patch}).then(function(r){
+    $("pbMsg").textContent = "reglages enregistres";
+    capsRafraichir(r.config.capacites);
+  });
+};
+function adminCles(n){
+  $("admClesInfo").textContent = n+" cle(s) chargee(s). Elles restent dans api_keys.txt, sur ton PC.";
+}
+$("admClesSave").onclick = function(){
+  api("/api/setup", {profil:{}, cles:$("admCles").value}).then(function(r){
+    $("pbMsg").textContent = r.keys+" cle(s) chargee(s)";
+    chargerEtat();
+  });
+};
+$("pbCles").onclick = function(){
+  $("pbMsg").textContent = "sonde en parallele...";
+  api("/api/keys/test", {}).then(function(r){
+    $("pbMsg").textContent = r.vivantes+"/"+r.total+" cles vivantes";
+  }).catch(function(e){ $("pbMsg").textContent = e.message; });
+};
+function pbBouton(id, route){
+  $(id).onclick = function(){
+    $("pbMsg").textContent = "sonde en cours...";
+    api(route, {}).then(function(r){
+      $("pbMsg").textContent = JSON.stringify(r).slice(0,240);
+      chargerEtat();
+    }).catch(function(e){ $("pbMsg").textContent = e.message; });
+  };
+}
+pbBouton("pbRpm", "/api/probe/rpm");
+pbBouton("pbI2t", "/api/probe/img2txt");
+pbBouton("pbI2i", "/api/probe/img2img");
+pbBouton("pbVid", "/api/probe/video");
+
+chargerEtat();
+</script>
+</body>
+</html>

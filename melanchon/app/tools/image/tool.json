@@ -1,0 +1,8 @@
+{
+  "id": "image",
+  "nom": "Image",
+  "emoji": "🎨",
+  "description": "Genere une image avec Agnes (txt2img gratuit) et la sert localement.",
+  "version": "1.0",
+  "route": "run"
+}
