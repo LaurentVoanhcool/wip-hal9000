@@ -44,30 +44,28 @@ if not defined PY_EXE (
 echo        OK.
 
 REM =====================================================================
-REM  ETAPE 2 - Git (pour telecharger les scripts du depot)
+REM  ETAPE 2 - Telechargement / mise a jour des scripts du depot
+REM  (re-telecharge TOUJOURS la derniere version : les anciens fichiers
+REM  sont ecrases ; api_keys.txt, venv et data sont preserves)
 REM =====================================================================
-echo [2/7] Verification de Git...
-set "GIT_OK=0"
-git --version >nul 2>&1 && set "GIT_OK=1"
-if "%GIT_OK%"=="1" (
-    if exist "%SUBDIR%\server.py" (
-        echo        Mise a jour des scripts depuis %REPO_URL%...
-        git pull --ff-only 2>nul
-    ) else (
-        echo        Telechargement des scripts depuis %REPO_URL%...
-        if not exist "asimov_dl" git clone --depth 1 "%REPO_URL%" asimov_dl
-        if exist "asimov_dl\%SUBDIR%" xcopy /E /I /Y "asimov_dl\%SUBDIR%" "%SUBDIR%\" >nul
-    )
-) else (
-    echo        Git absent : telechargement du ZIP via curl...
-    curl -L -o asimov_dl.zip https://github.com/LaurentVoanhcool/wip-hal9000/archive/refs/heads/main.zip
-    if errorlevel 1 (
-        echo        [ERREUR] Telechargement impossible. Verifie la connexion ou installe Git.
-        pause & exit /b 1
-    )
+echo [2/7] Telechargement des scripts depuis %REPO_URL%...
+set "SCRIPTS_OK=0"
+curl -L -o asimov_dl.zip https://github.com/LaurentVoanhcool/wip-hal9000/archive/refs/heads/main.zip
+if not errorlevel 1 (
     powershell -NoProfile -Command "Expand-Archive -Path asimov_dl.zip -DestinationPath asimov_dl_zip -Force"
-    if exist "asimov_dl_zip\wip-hal9000-main\%SUBDIR%" xcopy /E /I /Y "asimov_dl_zip\wip-hal9000-main\%SUBDIR%" "%SUBDIR%\" >nul
+    if exist "asimov_dl_zip\wip-hal9000-main\%SUBDIR%" (
+        xcopy /E /I /Y "asimov_dl_zip\wip-hal9000-main\%SUBDIR%" "%SUBDIR%\" >nul
+        set "SCRIPTS_OK=1"
+    )
     del asimov_dl.zip 2>nul
+)
+if "%SCRIPTS_OK%"=="0" (
+    echo        ZIP impossible, essai via Git...
+    if not exist "asimov_dl" git clone --depth 1 "%REPO_URL%" asimov_dl
+    if exist "asimov_dl\%SUBDIR%" (
+        xcopy /E /I /Y "asimov_dl\%SUBDIR%" "%SUBDIR%\" >nul
+        set "SCRIPTS_OK=1"
+    )
 )
 if not exist "%SUBDIR%\server.py" (
     echo        [ERREUR] Les scripts n'ont pas pu etre telecharges.
