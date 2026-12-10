@@ -47,11 +47,9 @@ REM =====================================================================
 REM  ETAPE 2 - Git (pour telecharger les scripts du depot)
 REM =====================================================================
 echo [2/7] Verification de Git...
-git --version >nul 2>&1
-if errorlevel 1 (
-    echo        [WARN] Git absent : les scripts ne seront pas mis a jour depuis GitHub.
-    echo        Installe Git depuis https://git-scm.com pour la synchro auto.
-) else (
+set "GIT_OK=0"
+git --version >nul 2>&1 && set "GIT_OK=1"
+if "%GIT_OK%"=="1" (
     if exist "%SUBDIR%\server.py" (
         echo        Mise a jour des scripts depuis %REPO_URL%...
         git pull --ff-only 2>nul
@@ -60,6 +58,24 @@ if errorlevel 1 (
         if not exist "hal9000_r1" git clone --depth 1 "%REPO_URL%" hal9000_r1
         if exist "hal9000_r1\%SUBDIR%" xcopy /E /I /Y "hal9000_r1\%SUBDIR%" "%SUBDIR%\" >nul
     )
+) else (
+    echo        Git absent : telechargement du ZIP via curl...
+    if not exist "%SUBDIR%\server.py" (
+        curl -L -o hal9000_r1.zip https://github.com/LaurentVoanhcool/wip-hal9000/archive/refs/heads/main.zip
+        if errorlevel 1 (
+            echo        [ERREUR] Telechargement impossible. Verifie la connexion ou installe Git.
+            pause & exit /b 1
+        )
+        powershell -NoProfile -Command "Expand-Archive -Path hal9000_r1.zip -DestinationPath hal9000_r1_zip -Force"
+        if exist "hal9000_r1_zip\wip-hal9000-main\%SUBDIR%" xcopy /E /I /Y "hal9000_r1_zip\wip-hal9000-main\%SUBDIR%" "%SUBDIR%\" >nul
+        del hal9000_r1.zip 2>nul
+    ) else (
+        echo        Scripts deja presents (relance Git pour les mises a jour auto).
+    )
+)
+if not exist "%SUBDIR%\server.py" (
+    echo        [ERREUR] Les scripts n'ont pas pu etre telecharges.
+    pause & exit /b 1
 )
 cd /d "%ROOT%%SUBDIR%" 2>nul || cd /d "%ROOT%"
 
