@@ -1,0 +1,199 @@
+/* HAL 9000 ASIMOV — fond clair, texte noir, accents verts Kubrick. */
+
+:root {
+  --hal-green-dark: #0a1f0d;
+  --hal-green: #17b45a;
+  --hal-red: #e0362c;
+}
+
+body {
+  background: #f4f6f4;
+  color: #111;
+}
+
+/* ---------- Écran de naissance / réveil (cinématique) ---------- */
+.screen-birth {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: radial-gradient(ellipse at center,
+              #123a1c 0%, var(--hal-green-dark) 70%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.starfield, .stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.starfield {
+  background-image:
+    radial-gradient(1px 1px at 12% 22%, #cfe9d4 50%, transparent 51%),
+    radial-gradient(1px 1px at 78% 12%, #cfe9d4 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 34% 68%, #eaf6ea 50%, transparent 51%),
+    radial-gradient(1px 1px at 62% 44%, #cfe9d4 50%, transparent 51%),
+    radial-gradient(1px 1px at 88% 76%, #eaf6ea 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 20% 86%, #cfe9d4 50%, transparent 51%),
+    radial-gradient(1px 1px at 48% 32%, #cfe9d4 50%, transparent 51%),
+    radial-gradient(1px 1px at 70% 90%, #eaf6ea 50%, transparent 51%);
+  animation: drift 140s linear infinite;
+  opacity: .55;
+}
+.stars1 {
+  background-image:
+    radial-gradient(2px 2px at 8% 52%, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 92% 30%, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 40% 10%, #fff 50%, transparent 51%),
+    radial-gradient(2px 2px at 58% 78%, #fff 50%, transparent 51%);
+  animation: drift 90s linear infinite reverse;
+  opacity: .8;
+}
+.stars2 {
+  background-image:
+    radial-gradient(1px 1px at 30% 40%, #9fd8ae 50%, transparent 51%),
+    radial-gradient(1px 1px at 82% 58%, #9fd8ae 50%, transparent 51%),
+    radial-gradient(1px 1px at 14% 74%, #9fd8ae 50%, transparent 51%);
+  animation: drift 200s linear infinite;
+  opacity: .4;
+}
+@keyframes drift {
+  from { background-position: 0 0; }
+  to   { background-position: -1200px 600px; }
+}
+
+.eye-wrap {
+  position: relative;
+  width: 300px;
+  height: 300px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 2.5rem;
+}
+.eye-hal {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #ffe9a8 0 18%,
+              var(--hal-red) 18% 34%, #200 34% 100%);
+  box-shadow: 0 0 90px 24px rgba(224, 54, 44, .45);
+  animation: eye-breathe 4.5s ease-in-out infinite;
+  position: relative;
+  z-index: 2;
+}
+.eye-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(23, 180, 90, .35);
+  animation: ring-expand 6s ease-out infinite;
+}
+.eye-ring.r2 { animation-delay: 2s; }
+.eye-ring.r3 { animation-delay: 4s; }
+@keyframes ring-expand {
+  0%   { transform: scale(.35); opacity: .8; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+@keyframes eye-breathe {
+  0%, 100% { opacity: .75; transform: scale(1); }
+  50%      { opacity: 1;   transform: scale(1.06); }
+}
+
+.birth-phase {
+  color: #9fd8ae;
+  font-size: .85rem;
+  letter-spacing: .45em;
+  text-transform: uppercase;
+  margin-bottom: 1.6rem;
+  opacity: 0;
+  transition: opacity 1.2s ease;
+  min-height: 1.2em;
+}
+.birth-phase.visible { opacity: 1; }
+
+.birth-progress-wrap {
+  width: min(420px, 70vw);
+  height: 2px;
+  background: rgba(23, 180, 90, .25);
+  border-radius: 2px;
+  margin-bottom: 2.2rem;
+  overflow: hidden;
+}
+.birth-progress {
+  height: 100%;
+  width: 2%;
+  background: var(--hal-green);
+  box-shadow: 0 0 12px var(--hal-green);
+  transition: width 1.5s ease;
+}
+
+.btn-birth-skip {
+  position: absolute;
+  bottom: 2rem;
+  right: 2rem;
+  background: transparent;
+  border: 1px solid rgba(234, 246, 234, .3);
+  color: rgba(234, 246, 234, .7);
+  border-radius: 999px;
+  padding: .4rem 1.1rem;
+  font-size: .8rem;
+  letter-spacing: .12em;
+  cursor: pointer;
+  transition: all .3s ease;
+}
+.btn-birth-skip:hover {
+  color: #eaf6ea;
+  border-color: rgba(234, 246, 234, .7);
+}
+
+.birth-form-wrap { max-width: 620px; width: 92%; max-height: 80vh; overflow: auto; }
+.birth-form { border-radius: 12px; padding: 1.5rem; box-shadow: 0 0 60px rgba(0,0,0,.6); }
+
+.birth-play {
+  height: 55vh;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex-direction: column;
+  position: relative;
+  z-index: 2;
+}
+.birth-subtitle {
+  color: #eaf6ea;
+  font-size: 1.35rem;
+  text-align: center;
+  max-width: 760px;
+  min-height: 4.2em;
+  text-shadow: 0 2px 14px #000;
+  letter-spacing: .05em;
+  font-weight: 300;
+}
+
+/* ---------- Chat ---------- */
+.chat-box {
+  height: 55vh;
+  overflow-y: auto;
+  border: 1px solid #d6ddd6;
+  border-radius: 10px;
+  padding: 1rem;
+}
+
+.msg { margin-bottom: .8rem; max-width: 85%; }
+.msg .bubble { padding: .6rem .9rem; border-radius: 12px; }
+.msg.user { margin-left: auto; }
+.msg.user .bubble { background: #111; color: #f4f6f4; border-radius: 12px 12px 2px 12px; }
+.msg.assistant .bubble { background: #fff; border: 1px solid #d6ddd6; border-radius: 12px 12px 12px 2px; }
+.msg .when { font-size: .7rem; color: #888; margin-top: .15rem; }
+
+/* ---------- Décor / galerie ---------- */
+.deco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .5rem; }
+.deco-grid img { width: 100%; border-radius: 8px; display: block; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+
+/* ---------- Divers ---------- */
+.nav-link.active { font-weight: 600; }
+#health-dot { transition: background .3s; }
+.list-group-item small { color: #666; }
