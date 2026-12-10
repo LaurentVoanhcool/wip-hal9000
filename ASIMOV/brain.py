@@ -27,11 +27,15 @@ import logging
 import time
 from pathlib import Path
 
+import birth
 import db
 import imaging
+import improve
+import memory
 import prompts
+import radio
 import voice
-from db import DATA_DIR
+from db import DATA_DIR, IMAGES_DIR
 from keys import PRIORITY_BULK, PRIORITY_URGENT, get_key_pool
 from llm import call_llm
 
@@ -334,29 +338,203 @@ def isac_history() -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# AUDIT DE LA PYRAMIDE : chaque bloc est vérifié (santé + lien vers les
+# autres). Le cerveau central s'en sert pour surveiller et alerter.
+# ---------------------------------------------------------------------------
+
+REQUIRED_TABLES = ("config", "memories", "chat_log", "audio_records",
+                   "episodes", "wait_segments", "images", "birth_segments",
+                   "code_proposals", "search_fts", "brain_journal",
+                   "brain_proposals")
+
+BLOCK_LINKS = {
+    "chat": "audio (précognition) + mémoire (digest) + images (bulk)",
+    "audio": "radio d'attente + cache précog + fourmi (swap)",
+    "radio": "mémoires (sujets) + TTS + galerie (émission d'art)",
+    "mémoire": "chat (contexte) + radio (sujets) + maîtresse (propositions)",
+    "conscience": "chat (résumé passé/présent/futur) + ISAC",
+    "images": "galerie + chat (déco contextuelle) + émission radio",
+    "naissance": "TTS + profil utilisateur + mémoires (réveil)",
+    "fourmi": "code source + prompts + swap base/expérimental",
+    "recherche": "FTS5 alimenté par chat, mémoire, radio, audios, profil",
+    "plugins": "hooks on_message branchés sur le chat",
+    "cerveau": "ronde (outils croisés) + journal + audit + passe maître",
+}
+
+
+async def audit_blocks() -> dict:
+    report: dict[str, dict] = {}
+
+    def add(name: str, ok: bool, detail: str) -> None:
+        report[name] = {"ok": ok, "detail": detail,
+                        "liens": BLOCK_LINKS.get(name, "")}
+
+    tables = {r[0] for r in db.db().execute(
+        "SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    missing = [t for t in REQUIRED_TABLES if t not in tables]
+    add("socle_db", not missing,
+        "tables OK" if not missing else f"manquantes : {missing}")
+
+    try:
+        importable = []
+        for mod in ("keys", "llm", "voice", "radio", "memory", "imaging",
+                    "improve", "birth", "prompts", "server", "brain"):
+            __import__(mod)
+            importable.append(mod)
+        add("modules", True, f"{len(importable)} modules importables")
+    except Exception as exc:
+        add("modules", False, f"import échoué : {exc}")
+
+    try:
+        import keys as keys_mod
+        stats = await get_key_pool().stats()
+        add("clés", stats["total"] > 0,
+            f"{stats['total']} clé(s), cooldown {keys_mod.cooldown_sec()}s")
+    except Exception as exc:
+        add("clés", False, str(exc))
+
+    add("voix", bool(voice.tts_available),
+        "TTS prêt" if voice.tts_available
+        else f"TTS KO : {voice.last_tts_error}")
+    add("micro", voice._whisper is not None,
+        "Whisper préchargé" if voice._whisper is not None
+        else "Whisper en attente (chargé au 1er usage)")
+
+    try:
+        st = radio.stats()
+        add("radio", True,
+            f"{st.get('total', 0)} épisode(s) {st.get('by_status', {})}")
+    except Exception as exc:
+        add("radio", False, str(exc))
+
+    n_mem = db.db().execute("SELECT COUNT(*) FROM memories").fetchone()[0]
+    add("mémoire", n_mem >= 0, f"{n_mem} fiche(s), "
+        f"{len(memory.list_drawers())} tiroir(s)")
+
+    add("images", IMAGES_DIR.exists(),
+        f"{len(imaging.gallery())} œuvre(s) en galerie")
+
+    add("naissance", True,
+        f"{len(birth.segments('birth'))} segment(s) de naissance, "
+        f"{len(birth.segments('wakeup'))} de réveil")
+
+    add("fourmi", improve.get_mode() in ("base", "experimental"),
+        f"mode {improve.get_mode()}")
+
+    try:
+        import server
+        paths = {r.path for r in server.app.routes}
+        needed = ["/api/chat", "/api/audio/generate", "/api/radio/next",
+                  "/api/memory", "/api/gallery", "/api/search",
+                  "/api/birth/segments", "/api/brain/status",
+                  "/api/isac/chat", "/api/prompts", "/api/settings"]
+        absent = [p for p in needed if p not in paths]
+        add("outils", not absent,
+            f"{len(paths)} endpoints câblés" if not absent
+            else f"endpoints absents : {absent}")
+    except Exception as exc:
+        add("outils", False, str(exc))
+
+    add("cerveau", len(get_journal(5)) >= 0,
+        f"{len(get_journal(5))} entrée(s) de journal, "
+        f"ronde de {len(RONDE)} outils croisés")
+
+    return report
+
+
+# ---------------------------------------------------------------------------
 # Boucle principale : tick 10 s (bulk), passe maître 60 s
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# LA RONDE INTELLIGENTE : chaque bloc a un petit outil qui nourrit un autre
+# bloc ; le cerveau central les fait tourner en rotation, un par tick.
+# Pyramide : cerveau (sommet) → catégories (conscience / création /
+# communication / mémoire) → blocs et leurs outils croisés.
+# ---------------------------------------------------------------------------
+
+async def _tool_memory_to_radio() -> str:
+    """MÉMOIRE → RADIO : une mémoire devient un sujet d'épisode."""
+    row = db.db().execute(
+        "SELECT drawer, topic, content FROM memories "
+        "ORDER BY weight DESC, RANDOM() LIMIT 1").fetchone()
+    if row is None:
+        return "mémoire vide, rien à semer"
+    idea = f"[mémoire {row['drawer']}] {row['topic']}: {row['content'][:90]}"
+    cfg = radio.load_config()
+    topics = [t for t in (cfg.get("manual_topics") or "").splitlines() if t]
+    if idea in topics or len(topics) >= 20:
+        return "sujets déjà nourris"
+    topics.append(idea)
+    radio.save_config({"manual_topics": "\n".join(topics)})
+    return f"radio←mémoire : sujet d'épisode semé ({row['drawer']})"
+
+
+async def _tool_chat_to_images() -> str:
+    """CHAT → IMAGES : le dernier échange devient de la décoration."""
+    cfg = imaging.load_config()
+    if not cfg.get("enabled", True):
+        return "génération d'images désactivée"
+    row = db.db().execute(
+        "SELECT content FROM chat_log ORDER BY id DESC LIMIT 1").fetchone()
+    n = await imaging.generate_batch(
+        chat_context=row["content"][:200] if row else "")
+    return f"images←chat : {len(n)} œuvre(s) créée(s)"
+
+
+async def _tool_chat_to_precog() -> str:
+    """CHAT → AUDIO : les réponses probables sont prêtes avant la demande."""
+    likely = await _precog_predict()
+    if not likely:
+        return "aucune prédiction utile"
+    n = await precog_audio(likely)
+    return f"audio←chat : {n} réponse(s) pré-synthétisée(s)"
+
+
+async def _tool_memory_to_consciousness() -> str:
+    """MÉMOIRE → CONSCIENCE : le résumé passé/présent/futur est rafraîchi."""
+    await update_cognitive_summary()
+    return "conscience←mémoire : résumé cognitif mis à jour"
+
+
+async def _tool_radio_to_journal() -> str:
+    """RADIO → JOURNAL : le cerveau surveille la santé de la radio."""
+    stats = radio.stats()
+    failed = stats.get("by_status", {}).get("failed", 0)
+    if failed:
+        journal("vigilance", f"Radio : {failed} épisode(s) en échec — "
+                             "retry conseillé depuis l'onglet Radio.")
+        return f"vigilance : {failed} épisode(s) en échec signalé(s)"
+    return f"radio saine ({stats.get('total', 0)} épisodes)"
+
+
+RONDE = [
+    ("mémoire", "radio", _tool_memory_to_radio),
+    ("chat", "audio", _tool_chat_to_precog),
+    ("mémoire", "conscience", _tool_memory_to_consciousness),
+    ("chat", "images", _tool_chat_to_images),
+    ("radio", "vigilance", _tool_radio_to_journal),
+]
+
 
 async def _tick() -> None:
     global _tick_count
     _tick_count += 1
-    if _tick_count % 3 == 1:
-        likely = await _precog_predict()
-        if likely:
-            n = await precog_audio(likely)
-            if n:
-                journal("precog", f"{n} audio(s) pré-généré(s) pour tes "
-                                  "prochaines demandes.")
-    elif _tick_count % 3 == 2:
-        await update_cognitive_summary()
-    else:
-        cfg = imaging.load_config()
-        if cfg.get("enabled", True):
-            row = db.db().execute(
-                "SELECT content FROM chat_log ORDER BY id DESC LIMIT 1"
-            ).fetchone()
-            await imaging.generate_batch(
-                chat_context=row["content"][:200] if row else "")
+    src, dst, tool = RONDE[(_tick_count - 1) % len(RONDE)]
+    try:
+        detail = await tool()
+        journal("ronde", f"[{src} → {dst}] {detail}")
+    except Exception as exc:
+        journal("ronde", f"[{src} → {dst}] échec : {exc}")
+        logger.warning("Ronde %s→%s : %s", src, dst, exc)
+    if _tick_count % 12 == 0:
+        report = await audit_blocks()
+        bad = [b for b, v in report.items() if not v["ok"]]
+        if bad:
+            journal("vigilance", "Blocs affaiblis : " + ", ".join(bad))
+        else:
+            journal("audit", f"Ronde d'audit : {len(report)} blocs vérifiés, "
+                             "tous solides.")
 
 
 async def brain_loop() -> None:

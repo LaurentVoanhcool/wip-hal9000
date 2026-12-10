@@ -524,6 +524,13 @@ async def brain_status():
             "snapshot": brain.self_snapshot()}
 
 
+@app.get("/api/brain/audit")
+async def brain_audit():
+    return {"blocks": await brain.audit_blocks(),
+            "ronde": [{"de": src, "vers": dst}
+                      for src, dst, _ in brain.RONDE]}
+
+
 @app.post("/api/brain/config")
 async def brain_config(req: dict):
     return brain.save_config(req or {})
