@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOTAL — IA personnelle</title>
+<style>
+:root{--bg:#0b0f0c;--pan:#101812;--pan2:#15221a;--acc:#3ddc84;--txt:#d9efe2;--mut:#7fa88f;--rouge:#e05555;--bord:#1e3326}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font:15px/1.55 "Segoe UI",system-ui,sans-serif;min-height:100vh}
+button{background:var(--pan2);color:var(--txt);border:1px solid var(--bord);border-radius:8px;padding:8px 14px;cursor:pointer;font-size:14px}
+button:hover{border-color:var(--acc)}
+button.acc{background:var(--acc);color:#06130b;font-weight:600;border-color:var(--acc)}
+button.mini{padding:3px 10px;font-size:12px;border-radius:6px}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{background:#0d140f;color:var(--txt);border:1px solid var(--bord);border-radius:8px;padding:9px 11px;font:inherit;width:100%}
+textarea{resize:vertical;min-height:70px}
+#app{max-width:980px;margin:0 auto;padding:14px}
+header{display:flex;align-items:center;gap:10px;padding:10px 4px;flex-wrap:wrap}
+header h1{font-size:19px;color:var(--acc);letter-spacing:2px}
+#clestamp{margin-left:auto;color:var(--mut);font-size:13px}
+nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--bord);padding-bottom:8px;margin-bottom:14px}
+nav button{border:none;background:none;color:var(--mut);padding:6px 12px;border-radius:8px 8px 0 0}
+nav button.on{color:var(--acc);background:var(--pan2)}
+.page{display:none}.page.on{display:block}
+.carte{background:var(--pan);border:1px solid var(--bord);border-radius:12px;padding:14px;margin-bottom:12px}
+.carte h3{color:var(--acc);font-size:15px;margin-bottom:8px}
+.mut{color:var(--mut);font-size:13px}
+.ligne{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+label.champ{display:block;margin:10px 0 4px;color:var(--mut);font-size:13px}
+.bulle{max-width:82%;padding:9px 13px;border-radius:12px;margin:6px 0;white-space:pre-wrap;word-wrap:break-word}
+.bulle.moi{background:#1c2f22;margin-left:auto}
+.bulle.elle{background:var(--pan2);border:1px solid var(--bord)}
+#chatlog{display:flex;flex-direction:column;min-height:260px;max-height:52vh;overflow-y:auto;padding:4px}
+.steps{font-size:11.5px;color:var(--mut);margin-top:3px}
+.err{color:var(--rouge);font-size:13px;white-space:pre-wrap}
+.ok{color:var(--acc)}
+audio{width:100%;margin-top:6px;height:36px}
+.tool{border:1px solid var(--bord);border-radius:10px;padding:11px;margin-bottom:9px;background:var(--pan2)}
+.tool .titre{display:flex;gap:8px;align-items:center}
+.tool .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:#20361f;color:var(--acc)}
+.tool .badge.off{background:#2a1a1a;color:var(--rouge)}
+.precmd textarea{font-family:Consolas,monospace;font-size:13px;min-height:320px}
+.barre{background:#0d1710;border-radius:6px;height:16px;overflow:hidden;flex:1;min-width:120px}
+.barre>i{display:block;height:100%;background:var(--acc)}
+.stat{display:flex;gap:10px;align-items:center;margin:5px 0;font-size:13px}
+.stat span:first-child{width:140px;color:var(--mut)}
+.noeud-t{fill:#3ddc84;font-weight:bold}
+.noeud-m{fill:#8fd7ab}
+.lien{stroke:#1e3326;stroke-width:1.5}
+.son{border-bottom:1px solid var(--bord);padding:9px 0}
+.depot{display:flex;gap:10px;align-items:flex-start;border-bottom:1px solid var(--bord);padding:9px 0}
+.depot .noms{flex:1}
+#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--pan2);border:1px solid var(--acc);color:var(--txt);padding:9px 16px;border-radius:10px;display:none;max-width:80vw;font-size:13px;z-index:9}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <h1>TOTAL</h1>
+  <span id="clestamp" class="mut"></span>
+</header>
+
+<div id="wizard" class="page on">
+  <div class="carte">
+    <h3>Premiere rencontre</h3>
+    <p class="mut">Reponds a ces questions : je construis mon IA dediee avec. Rien n est envoye hors de ta machine, sauf vers Agnes AI.</p>
+    <label class="champ">Comment l IA doit vous appeler ?</label>
+    <input id="w_appel">
+    <label class="champ">Qui etes-vous ?</label>
+    <input id="w_qui">
+    <label class="champ">Que faites-vous ?</label>
+    <input id="w_activite">
+    <label class="champ">Vos passions</label>
+    <input id="w_passions">
+    <label class="champ">Vos besoins pour monetiser</label>
+    <textarea id="w_monetiser"></textarea>
+    <label class="champ">Vos besoins pour ameliorer l humanite</label>
+    <textarea id="w_humanite"></textarea>
+    <label class="champ">Cles API Agnes AI (une par ligne)</label>
+    <textarea id="w_cles" placeholder="sk-...&#10;sk-..."></textarea>
+    <div class="ligne">
+      <button id="b_clestest">Tester les cles</button>
+      <button id="b_setup" class="acc">Creer mon IA</button>
+    </div>
+    <div id="w_res" class="mut"></div>
+  </div>
+</div>
+
+<div id="principal" class="page" style="display:none">
+<nav id="onglets"></nav>
+<div id="p_chat" class="page">
+  <div class="carte">
+    <div class="ligne">
+      <select id="c_persona" style="max-width:230px"></select>
+      <select id="c_chain" style="max-width:170px"></select>
+    </div>
+    <div id="chatlog"></div>
+    <div class="ligne">
+      <textarea id="c_msg" rows="2" placeholder="Ecris... (Entree pour envoyer)"></textarea>
+      <button id="b_mic" title="dictée">🎤</button>
+      <button id="b_env" class="acc">Envoyer</button>
+    </div>
+    <div id="c_err" class="err"></div>
+  </div>
+</div>
+<div id="p_outils" class="page">
+  <div class="carte">
+    <h3>Outils</h3>
+    <p class="mut">Chaque outil fonctionne reellement : le bouton Tester envoie le payload de test officiel de l outil. Les outils crees passent le meme test automatiquement.</p>
+    <div id="o_liste"></div>
+    <h3 style="margin-top:16px">Creer un outil avec l IA</h3>
+    <label class="champ">Nom</label><input id="o_nom" placeholder="meteo">
+    <label class="champ">Ce qu il doit faire</label><textarea id="o_but" placeholder="donne la meteo d une ville via une API gratuite"></textarea>
+    <div class="ligne"><button id="b_ocreer" class="acc">Creer</button></div>
+    <div id="o_res" class="mut"></div>
+  </div>
+</div>
+<div id="p_code" class="page">
+  <div class="carte">
+    <h3>Code — mon corps, modifiable avec backup</h3>
+    <p class="mut">Chaque sauvegarde cree un backup. L IA peut reecrire un fichier : une VERSION est creee, tu l actives ou pas. Pour relancer apres un .py : ferme la fenetre noire puis relance lfi.bat.</p>
+    <div class="ligne">
+      <select id="k_fichier" style="flex:1"></select>
+      <button id="b_kload">Lire</button>
+    </div>
+    <div class="ligne"><input id="k_consigne" placeholder="consigne pour l IA (ex : ajoute des garde-fous sur les entrees)"></div>
+    <div class="ligne">
+      <button id="b_kameliore">✨ Ameliorer avec l IA</button>
+      <button id="b_ksave" class="acc">Enregistrer</button>
+      <button id="b_krollback">Restaurer backup</button>
+      <button id="b_kversions">Versions</button>
+    </div>
+    <div class="precmd"><textarea id="k_contenu"></textarea></div>
+    <div id="k_res" class="mut"></div>
+    <div id="k_versions"></div>
+  </div>
+</div>
+<div id="p_selfimp" class="page">
+  <div class="carte">
+    <h3>Auto-Amélioration — je m ameliore, boucle apres boucle</h3>
+    <p class="mut">Je relis un de mes fichiers, je propose une version meilleure, je la valide, je l archive comme VERSION, puis je repars DE cette version pour la boucle suivante. Chaque boucle est journallisee dans ma memoire. Rien n est active tout seul : tu decides d activer une version.</p>
+    <div class="ligne">
+      <select id="si_fichier" style="flex:1"></select>
+      <input id="si_boucles" type="number" min="1" max="5" value="3" style="max-width:90px" title="nombre de boucles">
+    </div>
+    <div class="ligne">
+      <input id="si_but" placeholder="but de l amelioration (ex : rends la memoire plus rapide et ajoute des garde-fous)" style="flex:1">
+      <button id="b_sirun" class="acc">Lancer</button>
+    </div>
+    <div id="si_res"></div>
+    <div class="ligne" style="margin-top:10px">
+      <button id="b_sihist">Historique des boucles</button>
+      <button id="b_simaitre">Passe maitre maintenant</button>
+    </div>
+    <div id="si_hist" class="mut" style="max-height:260px;overflow-y:auto"></div>
+  </div>
+</div>
+<div id="p_memoire" class="page">
+  <div class="carte">
+    <h3>Memoire</h3>
+    <div class="ligne">
+      <input id="m_q" placeholder="chercher dans la memoire..." style="flex:1">
+      <button id="b_mq">Chercher</button>
+    </div>
+    <div id="m_stats"></div>
+    <h3 style="margin-top:14px">Toile — mes souvenirs relies</h3>
+    <canvas id="m_toile" width="900" height="380" style="width:100%;background:#0d140f;border:1px solid var(--bord);border-radius:10px"></canvas>
+    <div id="m_liste" style="max-height:300px;overflow-y:auto;margin-top:10px"></div>
+  </div>
+</div>
+<div id="p_audio" class="page">
+  <div class="carte">
+    <h3>Audiotheque — tous les sons crees</h3>
+    <p class="mut">Chaque voix generee (chat, outils, radio) est archivee ici, sur ton PC.</p>
+    <div id="a_liste"></div>
+  </div>
+</div>
+<div id="p_arsenal" class="page">
+  <div class="carte">
+    <h3>Arsenal GitHub</h3>
+    <p class="mut">Depots fiables a cloner pour etendre ma puissance. Je clone aussi automatiquement les plus legers au demarrage. Cherche avec moi : je classe ce qui vaut le coup selon ma memoire et mon propre code.</p>
+    <div class="ligne">
+      <input id="ar_but" placeholder="ex : orchestrateur multi-agents, TTS local, templates de design..." style="flex:1">
+      <button id="b_archerch" class="acc">Chercher avec l IA</button>
+    </div>
+    <div id="ar_res" class="mut"></div>
+    <div id="ar_liste"></div>
+  </div>
+</div>
+<div id="p_admin" class="page">
+  <div class="carte">
+    <h3>Administration — tout est parametrable</h3>
+    <div id="ad_cfg"></div>
+    <div class="ligne"><button id="b_adsave" class="acc">Enregistrer les reglages</button></div>
+    <h3 style="margin-top:16px">Cles API Agnes</h3>
+    <div id="ad_cles" class="mut"></div>
+    <label class="champ">Ajouter / remplacer les cles (une par ligne, laisse vide pour ne rien changer)</label>
+    <textarea id="ad_clesnew"></textarea>
+    <div class="ligne">
+      <button id="b_adcles">Enregistrer les cles</button>
+      <button id="b_adtest">Tester toutes les cles</button>
+    </div>
+    <div id="ad_res" class="mut"></div>
+  </div>
+</div>
+</div>
+<div id="toast"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(chemin, corps, methode){
+  const opt = corps !== undefined
+    ? {method: methode || "POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(corps)}
+    : {};
+  const r = await fetch(chemin, opt);
+  const j = await r.json().catch(()=>({erreur:"reponse illisible"}));
+  if(!r.ok) throw new Error(j.detail || j.erreur || ("HTTP "+r.status));
+  return j;
+}
+function toast(msg){
+  const t = $("toast"); t.textContent = msg; t.style.display = "block";
+  clearTimeout(t._tm); t._tm = setTimeout(()=>t.style.display="none", 4000);
+}
+let ETAT = null, HIST = [], PLYR_PRET = false;
+
+(async function chargerPlyr(){
+  try{
+    const r = await fetch("/vendor/plyr/plyr.min.js", {method:"HEAD"});
+    if(r.ok){
+      await new Promise((res, rej)=>{
+        const s = document.createElement("script");
+        s.src = "/vendor/plyr/plyr.min.js"; s.onload = res; s.onerror = rej;
+        document.head.appendChild(s);
+      });
+      const css = document.createElement("link");
+      css.rel = "stylesheet"; css.href = "/vendor/plyr/plyr.css";
+      document.head.appendChild(css);
+      PLYR_PRET = true;
+    }
+  }catch(e){ /* lectureur natif */ }
+})();
+
+function lecteur(url, auto){
+  const a = document.createElement("audio");
+  a.controls = true; a.src = url; a.preload = "auto";
+  if(PLYR_PRET && window.Plyr){ try{ new Plyr(a); }catch(e){} }
+  if(auto){ a.play().catch(()=>{}); }
+  return a;
+}
+
+const ONGLETS = [["chat","Chat"],["outils","Outils"],["code","Code"],["selfimp","Auto-Am\u00e9lioration"],["memoire","Memoire"],["audio","Audiotheque"],["arsenal","Arsenal GitHub"],["admin","Admin"]];
+function construireOnglets(){
+  const nav = $("onglets"); nav.innerHTML = "";
+  for(const [id, nom] of ONGLETS){
+    const b = document.createElement("button");
+    b.textContent = nom;
+    b.onclick = ()=>{
+      document.querySelectorAll("#principal > .page").forEach(p=>p.classList.remove("on"));
+      $("p_"+id).classList.add("on");
+      nav.querySelectorAll("button").forEach(x=>x.classList.remove("on"));
+      b.classList.add("on");
+      if(id==="memoire") rafraichirMemoire();
+      if(id==="audio") rafraichirAudio();
+      if(id==="arsenal") rafraichirArsenal();
+      if(id==="outils") rafraichirOutils();
+      if(id==="code") rafraichirCode();
+      if(id==="selfimp") rafraichirSelfimp();
+      if(id==="admin") rafraichirAdmin();
+    };
+    nav.appendChild(b);
+  }
+  $("p_chat").classList.add("on");
+  nav.firstChild.classList.add("on");
+}
+
+async function boot(){
+  try{ ETAT = await api("/api/state"); }catch(e){ toast("serveur injoignable"); return; }
+  $("clestamp").textContent = ETAT.keys + " cle(s)";
+  if(!ETAT.setup_done){ $("wizard").style.display = "block"; $("principal").style.display = "none"; }
+  else ouvrirPrincipal();
+}
+
+function ouvrirPrincipal(){
+  $("wizard").style.display = "none";
+  $("principal").style.display = "block";
+  construireOnglets();
+  remplirSelects();
+  rafraichirOutils();
+}
+
+function remplirSelects(){
+  const sp = $("c_persona"); sp.innerHTML = "";
+  for(const [pid, p] of Object.entries(ETAT.personas || {})){
+    const o = document.createElement("option");
+    o.value = pid; o.textContent = (p.emoji||"") + " " + p.nom;
+    sp.appendChild(o);
+  }
+  const sc = $("c_chain"); sc.innerHTML = "";
+  const chaines = [["direct","Direct (rapide)"],["cot","Etape par etape"],["reflexion","Reflexion"],["tot","2 branches + juge"],["debate","Debat"],["socratic","Socratique"],["plan","Plan + execution"],["agent","Agent autonome"]];
+  const def = (ETAT.config && ETAT.config.reflect_defaut) || "direct";
+  for(const [v, n] of chaines){
+    const o = document.createElement("option");
+    o.value = v; o.textContent = n; if(v===def) o.selected = true;
+    sc.appendChild(o);
+  }
+}
+
+// ---------- wizard ----------
+$("b_clestest").onclick = async ()=>{
+  $("w_res").textContent = "test en cours...";
+  try{
+    await api("/api/setup", {profil: {}, cles: $("w_cles").value});
+    const r = await api("/api/keys/test", {});
+    $("w_res").innerHTML = r.vivantes + " / " + r.total + " cles vivantes";
+  }catch(e){ $("w_res").innerHTML = "<span class='err'>"+esc(e.message)+"</span>"; }
+};
+$("b_setup").onclick = async ()=>{
+  $("w_res").textContent = "creation en cours (persona dedie, outils)...";
+  const profil = {
+    appel: $("w_appel").value, qui: $("w_qui").value, activite: $("w_activite").value,
+    passions: $("w_passions").value, monetiser: $("w_monetiser").value, humanite: $("w_humanite").value
+  };
+  try{
+    await api("/api/setup", {profil, cles: $("w_cles").value});
+    try{ await api("/api/setup/generate", {}); }catch(e){ toast("persona dedie : "+e.message); }
+    ETAT = await api("/api/state");
+    ouvrirPrincipal();
+    toast("IA prete. Bienvenue " + (profil.appel || ""));
+  }catch(e){ $("w_res").innerHTML = "<span class='err'>"+esc(e.message)+"</span>"; }
+};
+
+// ---------- chat ----------
+function bulle(classe, txt, extra){
+  const d = document.createElement("div");
+  d.className = "bulle " + classe;
+  d.textContent = txt;
+  if(extra) d.appendChild(extra);
+  $("chatlog").appendChild(d);
+  $("chatlog").scrollTop = $("chatlog").scrollHeight;
+  return d;
+}
+async function parler(texte, voix, auto){
+  if(!ETAT.config || ETAT.config.tts_actif === false) return null;
+  try{
+    const r = await api("/api/tts", {texte: texte.slice(0, 900), voix: voix || undefined});
+    return lecteur(r.url, auto);
+  }catch(e){ return null; }
+}
+$("b_env").onclick = envoyer;
+$("c_msg").addEventListener("keydown", e=>{
+  if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); envoyer(); }
+});
+async function envoyer(){
+  const msg = $("c_msg").value.trim();
+  if(!msg) return;
+  $("c_err").textContent = "";
+  $("b_env").disabled = true;
+  bulle("moi", msg);
+  $("c_msg").value = "";
+  try{
+    const t0 = performance.now();
+    const r = await api("/api/chat", {
+      message: msg, persona: $("c_persona").value, chain: $("c_chain").value,
+      history: HIST.slice(-10)
+    });
+    const duree = ((performance.now()-t0)/1000).toFixed(1);
+    const etq = document.createElement("div");
+    etq.className = "steps";
+    etq.textContent = r.steps.join(" -> ") + " · " + duree + " s · RPM reel " + r.rpm_reel;
+    const rep = bulle("elle", r.reply, etq);
+    HIST.push({role:"user", content: msg});
+    HIST.push({role:"assistant", content: r.reply});
+    const audio = await parler(r.reply, r.voix, r.audio_auto);
+    if(!r.audio_auto && audio) rep.appendChild(audio);
+  }catch(e){ $("c_err").textContent = "Erreur : " + e.message; }
+  $("b_env").disabled = false;
+}
+$("b_mic").onclick = ()=>{
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ toast("dictée non supportee par ce navigateur"); return; }
+  const rec = new SR(); rec.lang = "fr-FR";
+  rec.onresult = e => { $("c_msg").value = e.results[0][0].transcript; };
+  rec.onerror = () => toast("micro : erreur");
+  rec.start(); toast("je t ecoute...");
+};
+// ---------- outils ----------
+async function rafraichirOutils(){
+  const r = await api("/api/tools");
+  const cible = $("o_liste"); cible.innerHTML = "";
+  for(const [pid, o] of Object.entries(r.outils || {})){
+    const d = document.createElement("div");
+    d.className = "tool";
+    d.innerHTML = "<div class='titre'><b>" + esc(o.emoji||"") + " " + esc(o.nom) + "</b>"
+      + "<span class='badge" + (o.actif?"":" off") + "'>" + (o.actif?"actif":"inactif") + "</span></div>"
+      + "<div class='mut'>" + esc(o.description||"") + "</div>";
+    const lg = document.createElement("div"); lg.className = "ligne";
+    const bt = document.createElement("button"); bt.className = "mini";
+    bt.textContent = o.actif ? "desactiver" : "activer";
+    bt.onclick = async ()=>{
+      bt.disabled = true;
+      try{ await api("/api/tools/"+pid+"/toggle", {actif: !o.actif}); await rafraichirOutils(); }
+      catch(e){ toast(e.message); bt.disabled = false; }
+    };
+    lg.appendChild(bt);
+    if(o.actif){
+      const bt2 = document.createElement("button"); bt2.className = "mini";
+      bt2.textContent = "tester";
+      bt2.onclick = async ()=>{
+        bt2.disabled = true;
+        const res = document.createElement("div");
+        res.className = "mut"; res.textContent = "test en cours avec le payload officiel...";
+        d.appendChild(res);
+        try{
+          const corps = o.test && Object.keys(o.test).length ? o.test : {};
+          const rr = await api("/api/tools/"+pid+"/"+(o.route||"run"), corps);
+          res.innerHTML = "<span class='ok'>OK :</span> " + esc(JSON.stringify(rr).slice(0, 600));
+        }catch(e){ res.innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
+        bt2.disabled = false;
+      };
+      lg.appendChild(bt2);
+    }
+    d.appendChild(lg);
+    cible.appendChild(d);
+  }
+}
+$("b_ocreer").onclick = async ()=>{
+  $("o_res").textContent = "creation par l IA (jusqu a une minute)...";
+  try{
+    const r = await api("/api/tools/create", {nom: $("o_nom").value, but: $("o_but").value});
+    $("o_res").innerHTML = "<span class='ok'>Outil " + esc(r.id) + " cree.</span> Test auto : "
+      + esc(r.auto_test||"") + (r.erreur ? " — " + esc(r.erreur) : "");
+    await rafraichirOutils();
+  }catch(e){ $("o_res").innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
+};
+
+// ---------- code ----------
+async function rafraichirCode(){
+  const r = await api("/api/code");
+  const sel = $("k_fichier"); sel.innerHTML = "";
+  for(const f of r.fichiers || []){
+    const o = document.createElement("option"); o.value = f; o.textContent = f;
+    sel.appendChild(o);
+  }
+}
+$("b_kload").onclick = async ()=>{
+  try{
+    const r = await api("/api/code/read", {chemin: $("k_fichier").value});
+    $("k_contenu").value = r.contenu;
+    $("k_res").textContent = r.existe ? "" : "fichier inexistant (il sera cree a la sauvegarde)";
+  }catch(e){ $("k_res").textContent = e.message; }
+};
+$("b_ksave").onclick = async ()=>{
+  try{
+    const r = await api("/api/code/save", {chemin: $("k_fichier").value, contenu: $("k_contenu").value});
+    $("k_res").innerHTML = "<span class='ok'>Sauvegarde OK.</span> backup : " + esc(r.backup) + " — relance : " + esc(r.relance);
+  }catch(e){ $("k_res").textContent = e.message; }
+};
+$("b_krollback").onclick = async ()=>{
+  try{
+    await api("/api/code/rollback", {chemin: $("k_fichier").value});
+    $("b_kload").click();
+    $("k_res").innerHTML = "<span class='ok'>Restaure depuis le dernier backup.</span>";
+  }catch(e){ $("k_res").textContent = e.message; }
+};
+$("b_kameliore").onclick = async ()=>{
+  const b = $("b_kameliore"); b.disabled = true;
+  $("k_res").textContent = "l IA reecrit le fichier (version protegee, rien n est active tout seul)...";
+  try{
+    const r = await api("/api/code/improve", {chemin: $("k_fichier").value, consigne: $("k_consigne").value});
+    $("k_res").innerHTML = "<span class='ok'>Version " + esc(r.version) + " creee (" + esc(r.model) + ").</span> " + esc(r.note);
+    $("b_kversions").click();
+  }catch(e){ $("k_res").innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
+  b.disabled = false;
+};
+$("b_kversions").onclick = async ()=>{
+  try{
+    const r = await api("/api/code/versions", {chemin: $("k_fichier").value});
+    const cible = $("k_versions"); cible.innerHTML = "";
+    if(!(r.versions||[]).length){ cible.innerHTML = "<div class='mut'>aucune version pour ce fichier</div>"; return; }
+    for(const v of r.versions){
+      const lg = document.createElement("div"); lg.className = "ligne";
+      lg.innerHTML = "<span class='mut' style='flex:1'>" + esc(v.fichier) + " · " + esc(v.date) + " · " + v.lignes + " lignes</span>";
+      const b = document.createElement("button"); b.className = "mini"; b.textContent = "activer";
+      b.onclick = async ()=>{
+        try{
+          const rr = await api("/api/code/activate", {chemin: $("k_fichier").value, version: v.fichier});
+          toast("version activee — relance : " + rr.relance);
+        }catch(e){ toast(e.message); }
+      };
+      lg.appendChild(b);
+      cible.appendChild(lg);
+    }
+  }catch(e){ $("k_versions").innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
+};
+
+// ---------- auto-amelioration ----------
+async function rafraichirSelfimp(){
+  const r = await api("/api/code");
+  const sel = $("si_fichier"); sel.innerHTML = "";
+  for(const f of (r.fichiers||[]).filter(f => f.endsWith(".py"))){
+    const o = document.createElement("option"); o.value = f; o.textContent = f;
+    sel.appendChild(o);
+  }
+}
+$("b_sirun").onclick = async ()=>{
+  const b = $("b_sirun"); b.disabled = true;
+  const n = Math.max(1, Math.min(5, parseInt($("si_boucles").value||"3",10)));
+  const res = $("si_res");
+  res.innerHTML = "<div class='mut'>boucle(s) en cours \u2014 je me relis, je m ameliore, je valide, j archive... (1 \u00e0 2 min par boucle)</div>";
+  try{
+    const r = await api("/api/selfimprove/run", {chemin: $("si_fichier").value, but: $("si_but").value, boucles: n});
+    let h = "";
+    for(const t of r.journal||[]){
+      if(t.erreur){
+        h += "<div class='ligne err'>boucle " + t.boucle + " : " + esc(t.erreur) + "</div>";
+      }else{
+        const lg = document.createElement("div"); lg.className = "ligne";
+        lg.innerHTML = "<span class='ok' style='flex:1'>boucle " + t.boucle + " \u2713 " + esc(t.version) + " \u00b7 " + t.lignes + " lignes \u00b7 " + esc(t.model||"") + "</span>";
+        const ba = document.createElement("button"); ba.className = "mini acc"; ba.textContent = "activer";
+        ba.onclick = async ()=>{
+          try{
+            const rr = await api("/api/code/activate", {chemin: $("si_fichier").value, version: t.version});
+            toast("version activee \u2014 relance : " + rr.relance);
+          }catch(e){ toast(e.message); }
+        };
+        lg.appendChild(ba);
+        h += lg.outerHTML;
+      }
+    }
+    res.innerHTML = h || "<div class='mut'>aucun tour</div>";
+  }catch(e){ res.innerHTML = "<div class='err'>" + esc(e.message) + "</div>"; }
+  b.disabled = false;
+};
+$("b_sihist").onclick = async ()=>{
+  try{
+    const r = await api("/api/selfimprove/history");
+    $("si_hist").innerHTML = (r.historique||[]).length
+      ? r.historique.map(h => "<div>\u23f1 " + esc(h.horodatage) + " \u2014 " + esc(h.contenu) + "</div>").join("")
+      : "aucune boucle archivee pour l instant";
+  }catch(e){ $("si_hist").textContent = e.message; }
+};
+$("b_simaitre").onclick = async ()=>{
+  const b = $("b_simaitre"); b.disabled = true;
+  $("si_hist").textContent = "passe maitre en cours (reflexion de fond)...";
+  try{
+    const r = await api("/api/maitre/run", {});
+    $("si_hist").innerHTML = "<div class='ok'>reflexion archivee en memoire (tiroir maitre) :</div><div>" + esc(r.reflexion||"") + "</div>";
+  }catch(e){ $("si_hist").textContent = e.message; }
+  b.disabled = false;
+};
+
+// ---------- memoire ----------
+async function rafraichirMemoire(q){
+  let r;
+  try{ r = await api("/api/memoire" + (q ? "?q=" + encodeURIComponent(q) : "")); }
+  catch(e){ toast(e.message); return; }
+  const st = r.stats || {};
+  let html = "<h3 style='margin-top:10px'>Statistiques — " + (st.total||0) + " souvenirs</h3>";
+  const maxJ = Math.max(1, ...Object.values(st.jours||{}));
+  for(const [j, n] of Object.entries(st.jours||{})){
+    html += "<div class='stat'><span>" + esc(j) + "</span><div class='barre'><i style='width:" + Math.round(100*n/maxJ) + "%'></i></div><span>" + n + "</span></div>";
+  }
+  const maxT = Math.max(1, ...Object.values(st.tiroirs||{}));
+  for(const [t, n] of Object.entries(st.tiroirs||{})){
+    html += "<div class='stat'><span>tiroir : " + esc(t) + "</span><div class='barre'><i style='width:" + Math.round(100*n/maxT) + "%'></i></div><span>" + n + "</span></div>";
+  }
+  $("m_stats").innerHTML = html;
+  $("m_liste").innerHTML = (r.resultats||[]).map(x =>
+    "<div class='son'><span class='mut'>" + esc(x.horodatage) + " · " + esc(x.tiroir) + " · " + esc(x.temps) + "</span><div>" + esc(x.contenu.slice(0,300)) + "</div></div>"
+  ).join("") || "<div class='mut'>memoire vide</div>";
+  dessinerToile();
+}
+$("b_mq").onclick = ()=> rafraichirMemoire($("m_q").value.trim());
+async function dessinerToile(){
+  const cv = $("m_toile"), ctx = cv.getContext("2d");
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  let t;
+  try{ t = await api("/api/memoire/toile"); }catch(e){ return; }
+  const pos = {}, N = (t.noeuds||[]).length;
+  if(!N){ ctx.fillStyle = "#7fa88f"; ctx.fillText("memoire vide : la toile se dessinera avec tes premiers souvenirs", 20, 30); return; }
+  (t.noeuds||[]).forEach((n, i)=>{
+    const ang = 2*Math.PI*i/N, ray = n.type==="tiroir" ? 80 : 160;
+    pos[n.id] = {x: cv.width/2 + ray*Math.cos(ang), y: cv.height/2 + ray*Math.sin(ang), n};
+  });
+  ctx.strokeStyle = "#1e3326";
+  for(const l of (t.liens||[])){
+    const a = pos[l.source], b = pos[l.cible];
+    if(!a || !b) continue;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  for(const p of Object.values(pos)){
+    const r = p.n.type === "tiroir" ? 14 : 5 + Math.min(9, p.n.poids);
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7);
+    ctx.fillStyle = p.n.type === "tiroir" ? "#3ddc84" : "#8fd7ab";
+    ctx.fill();
+    ctx.fillStyle = "#d9efe2"; ctx.font = (p.n.type==="tiroir" ? "bold " : "") + "11px sans-serif";
+    ctx.fillText(p.n.nom.slice(0, 22), p.x + r + 3, p.y + 4);
+  }
+}
+
+// ---------- audiotheque ----------
+async function rafraichirAudio(){
+  let r;
+  try{ r = await api("/api/audioteque"); }catch(e){ toast(e.message); return; }
+  const cible = $("a_liste"); cible.innerHTML = "";
+  if(!(r.sons||[]).length){ cible.innerHTML = "<div class='mut'>aucun son encore : parle-moi dans le chat</div>"; return; }
+  for(const s of r.sons.slice(0, 100)){
+    const d = document.createElement("div"); d.className = "son";
+    d.innerHTML = "<span class='mut'>" + esc(s.horodatage) + " · " + esc(s.voix) + "</span><div>" + esc(s.texte.slice(0, 200)) + "</div>";
+    d.appendChild(lecteur(s.url, false));
+    cible.appendChild(d);
+  }
+}
+
+// ---------- arsenal ----------
+async function rafraichirArsenal(){
+  let r;
+  try{ r = await api("/api/arsenal"); }catch(e){ toast(e.message); return; }
+  const cible = $("ar_liste"); cible.innerHTML = "";
+  for(const d of r.depots || []){
+    const lg = document.createElement("div"); lg.className = "depot";
+    lg.innerHTML = "<div class='noms'><b>" + esc(d.nom) + "</b> <span class='mut'>" + (d.clone ? "clone le " + esc(d.clone) : "") + "</span><div class='mut'>" + esc(d.role||"") + " · " + esc(d.url) + "</div></div>";
+    const b = document.createElement("button"); b.className = "mini";
+    b.textContent = d.clone ? "recloner" : "cloner";
+    b.onclick = async ()=>{
+      b.disabled = true;
+      try{ await api("/api/arsenal/clone", {id: d.id}); toast(d.nom + " clone dans arsenal/"); rafraichirArsenal(); }
+      catch(e){ toast(e.message); b.disabled = false; }
+    };
+    lg.appendChild(b);
+    cible.appendChild(lg);
+  }
+}
+$("b_archerch").onclick = async ()=>{
+  const b = $("b_archerch"); b.disabled = true;
+  $("ar_res").textContent = "je cherche sur GitHub et je classe selon ma memoire...";
+  try{
+    const r = await api("/api/arsenal/search", {but: $("ar_but").value});
+    let html = r.resume ? "<div>" + esc(r.resume) + "</div>" : "";
+    for(const d of r.depots || []){
+      html += "<div class='depot'><div class='noms'><b>" + esc(d.nom) + "</b> ★" + d.etoiles
+        + "<div class='mut'>" + esc(d.description||"") + "</div></div></div>";
+    }
+    $("ar_res").innerHTML = html || "<span class='mut'>rien trouve</span>";
+    $("ar_res").querySelectorAll(".depot").forEach((el, i)=>{
+      const d = (r.depots||[])[i]; if(!d) return;
+      const bt = document.createElement("button");
+      bt.className = "mini"; bt.textContent = "cloner";
+      bt.onclick = async ()=>{
+        bt.disabled = true;
+        try{ await api("/api/arsenal/clone", {nom: d.nom, url: d.url}); toast(d.nom + " clone"); }
+        catch(e){ toast(e.message); bt.disabled = false; }
+      };
+      el.appendChild(bt);
+    });
+  }catch(e){ $("ar_res").innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
+  b.disabled = false;
+};
+
+// ---------- admin ----------
+function renduCfg(cfg){
+  const cible = $("ad_cfg"); cible.innerHTML = "";
+  const LIB = {pause_429:"pause entre essais de cle 429 (s)", temperature:"temperature (0-1)", max_tokens:"max_tokens par reponse",
+    timeout_llm:"timeout LLM (s)", voix_defaut:"voix par defaut", reflect_defaut:"chaine de reflexion par defaut",
+    modele_prefere:"modele prefere (vide = auto)", tts_actif:"voix activee", audio_auto:"lancement auto du son dans le chat",
+    max_historique:"messages d historique envoyes", arsenal_auto:"cloner l arsenal leger au demarrage"};
+  for(const [cle, val] of Object.entries(cfg)){
+    if(cle === "capacites" || cle === "arsenal_clones" || cle === "outils_actifs") continue;
+    const lab = LIB[cle] || cle;
+    const lg = document.createElement("div"); lg.className = "ligne";
+    if(typeof val === "boolean"){
+      lg.innerHTML = "<span style='flex:1'>" + esc(lab) + "</span>";
+      const c = document.createElement("input");
+      c.type = "checkbox"; c.checked = val; c.dataset.cle = cle;
+      c.style.width = "auto";
+      lg.appendChild(c);
+    }else{
+      lg.innerHTML = "<span style='flex:1'>" + esc(lab) + "</span>";
+      const i = document.createElement("input");
+      i.value = val; i.dataset.cle = cle; i.style.maxWidth = "220px";
+      lg.appendChild(i);
+    }
+    cible.appendChild(lg);
+  }
+}
+async function rafraichirAdmin(){
+  const cfg = (await api("/api/config")).config;
+  renduCfg(cfg);
+  $("ad_cles").textContent = ETAT.keys + " cle(s) chargee(s) — elles restent dans api_keys.txt, sur ton PC.";
+}
+$("b_adsave").onclick = async ()=>{
+  const patch = {};
+  $("ad_cfg").querySelectorAll("input[data-cle]").forEach(i=>{
+    patch[i.dataset.cle] = i.type === "checkbox" ? i.checked : (isNaN(parseFloat(i.value)) || i.value.trim() === "" ? i.value : parseFloat(i.value));
+  });
+  try{
+    const r = await api("/api/config", {patch});
+    renduCfg(r.config); toast("reglages enregistres");
+  }catch(e){ toast(e.message); }
+};
+$("b_adcles").onclick = async ()=>{
+  const v = $("ad_clesnew").value.trim();
+  if(!v){ toast("colle des cles d abord"); return; }
+  try{
+    await api("/api/setup", {profil: {}, cles: v});
+    ETAT = await api("/api/state");
+    $("clestamp").textContent = ETAT.keys + " cle(s)";
+    $("ad_clesnew").value = "";
+    rafraichirAdmin(); toast("cles enregistrees : " + ETAT.keys);
+  }catch(e){ toast(e.message); }
+};
+$("b_adtest").onclick = async ()=>{
+  $("ad_res").textContent = "test de toutes les cles en parallele...";
+  try{
+    const r = await api("/api/keys/test", {});
+    $("ad_res").innerHTML = "<span class='ok'>" + r.vivantes + " / " + r.total + " vivantes</span> (testees : " + r.testees + ")";
+  }catch(e){ $("ad_res").textContent = e.message; }
+};
+
+boot();
+</script>
+</body>
+</html>
