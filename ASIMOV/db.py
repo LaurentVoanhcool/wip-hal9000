@@ -201,6 +201,13 @@ def search(query: str, limit: int = 40) -> list[dict]:
     if not q:
         return []
     c = db()
+    # Insensible aux accents + recherche par préfixe (« opera » trouve
+    # « opéra », « chien » trouve « chiens ») : recherche sémantique légère.
+    import unicodedata
+    q = "".join(ch for ch in unicodedata.normalize("NFD", q)
+                if unicodedata.category(ch) != "Mn")
+    terms = [t + "*" for t in q.split() if len(t) > 2] or [q + "*"]
+    q = " OR ".join(terms)
     try:
         rows = c.execute(
             "SELECT ref, kind, title, body FROM search_fts "

@@ -174,6 +174,32 @@ curl -L --silent --max-time 60 -o "static\vendor\typed.min.js" https://cdn.jsdel
 echo        Vendeur OK (les fichiers locaux sont prioritaires sur le CDN).
 
 REM =====================================================================
+REM  ETAPE 3.6 - Piper : voix locale instantanee (pas de latence reseau)
+REM  Si edge-tts (internet) echoue, HAL parle quand meme, en local,
+REM  avec une voix neuronale francaise de qualite.
+REM =====================================================================
+echo [3.6/8] Voix locale Piper (instantanee, hors ligne)...
+if not exist "piper" mkdir "piper"
+if not exist "piper\piper.exe" (
+    curl -L --max-time 180 -o piper\piper.zip https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip 2>nul
+    if not errorlevel 1 (
+        powershell -NoProfile -Command "Expand-Archive -Path piper\piper.zip -DestinationPath piper\_tmp -Force"
+        if exist "piper\_tmp\piper\piper.exe" (
+            copy /Y "piper\_tmp\piper\*.*" "piper\" >nul
+            rmdir /S /Q "piper\_tmp"
+        )
+        del piper\piper.zip 2>nul
+        echo        Moteur Piper installe.
+    ) else ( echo        [WARN] Piper non telecharge — edge-tts et SAPI resteront les voix. )
+) else ( echo        Piper deja present. )
+if not exist "piper\fr_FR-siwis-medium.onnx" (
+    echo        Telechargement de la voix francaise de Piper (~65 Mo, une fois)...
+    curl -L --max-time 300 -o "piper\fr_FR-siwis-medium.onnx" https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx 2>nul
+    curl -L --max-time 60 -o "piper\fr_FR-siwis-medium.onnx.json" https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json 2>nul
+    if exist "piper\fr_FR-siwis-medium.onnx" ( echo        Voix Piper prete : HAL parle en local. ) else ( echo        [WARN] Voix Piper non telechargee. )
+)
+
+REM =====================================================================
 REM  ETAPE 4 - ffmpeg (concatenation audio)
 REM =====================================================================
 echo [4/8] Verification de ffmpeg...

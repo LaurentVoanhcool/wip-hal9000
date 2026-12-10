@@ -366,6 +366,33 @@ button.btn-busy::after {
   50% { box-shadow: 0 0 30px rgba(44, 246, 179, 0.8); }
 }
 
+/* Pastille clés dans le chat + toast d'explication de panne */
+#keys-pill {
+  position: sticky;
+  bottom: 4px;
+  display: inline-block;
+  font-size: 0.72rem;
+  color: var(--hal-neon);
+  border: 1px solid var(--hal-border);
+  border-radius: 999px;
+  padding: 2px 10px;
+  background: rgba(0, 0, 0, 0.4);
+  margin: 4px 8px;
+}
+.panic-toast {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  z-index: 4000;
+  max-width: 380px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--hal-panel);
+  border: 1px solid var(--hal-neon2);
+  box-shadow: 0 0 30px rgba(255, 45, 120, 0.3);
+  backdrop-filter: blur(8px);
+}
+
 /* Formulaire premier lancement — clés API */
 .keys-setup {
   position: fixed;

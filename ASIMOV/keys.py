@@ -36,7 +36,10 @@ AGNES_TEXT_MODEL = "agnes-3.0-flash"
 AGNES_TEXT_MODEL_FALLBACK = "agnes-2.5-flash"
 AGNES_IMAGE_MODEL = "agnes-image-2.5-flash"
 
-DEFAULT_COOLDOWN_SEC = 30.0
+# Vérifié décembre 2026 : le tier gratuit Agnes accepte ~10 RPM (texte)
+# et ~30 RPM (image) PAR CLÉ — 6 s entre 2 requêtes d'une même clé est
+# dans les limites, et 10 clés en parallèle donnent ~100 req/min.
+DEFAULT_COOLDOWN_SEC = 6.0
 BACKOFF_BASE = 5.0
 BACKOFF_MAX = 300.0
 AUTH_BLOCK_SEC = 1800.0

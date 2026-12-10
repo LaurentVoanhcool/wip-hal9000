@@ -67,6 +67,46 @@ def _register_audio(text: str, url: str, kind: str, ref: str = "") -> None:
 
 
 # ---------------------------------------------------------------------------
+# Moteur 1.5 : Piper (local, instantané, aucune latence réseau)
+# ---------------------------------------------------------------------------
+
+PIPER_DIR = Path(__file__).resolve().parent / "piper"
+PIPER_MODEL = PIPER_DIR / "fr_FR-siwis-medium.onnx"
+
+
+def piper_available() -> bool:
+    exe = PIPER_DIR / ("piper.exe" if os.name == "nt" else "piper")
+    return exe.exists() and PIPER_MODEL.exists()
+
+
+async def _piper_tts(text: str, out: Path) -> bool:
+    """Synthèse via Piper en local : rapide, hors ligne, qualité neuronale."""
+    if not piper_available():
+        return False
+    exe = PIPER_DIR / ("piper.exe" if os.name == "nt" else "piper")
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            str(exe), "-m", str(PIPER_MODEL), "-f", str(out), "-q",
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        await asyncio.wait_for(
+            proc.communicate(text.encode("utf-8")), timeout=120.0)
+    except Exception as exc:
+        _tts_fail(exc)
+        return False
+    ok = out.exists() and out.stat().st_size > 1024
+    if ok:
+        global tts_available
+        tts_available = True
+    else:
+        global last_tts_error
+        last_tts_error = "Piper : fichier wav non produit"
+    return ok
+
+
+# ---------------------------------------------------------------------------
 # Moteur 2 : Windows SAPI (hors ligne, toujours disponible sur Windows)
 # ---------------------------------------------------------------------------
 
@@ -132,10 +172,13 @@ async def _edge_tts(text: str, voice: str, out: Path) -> bool:
 
 
 async def _tts_one(text: str, voice: str, out: Path) -> Path | None:
-    """Synthétise via edge_tts ; en cas d'échec, fallback SAPI (.wav)."""
+    """edge_tts (qualité) → Piper (local, instantané) → SAPI (système)."""
     if await _edge_tts(text, voice, out):
         return out
-    sapi_out = out.with_suffix(".wav")
+    piper_out = out.with_suffix(".wav")
+    if await _piper_tts(text, piper_out):
+        return piper_out
+    sapi_out = out.with_suffix(".sapi.wav")
     if await _sapi_tts(text, sapi_out):
         return sapi_out
     return None

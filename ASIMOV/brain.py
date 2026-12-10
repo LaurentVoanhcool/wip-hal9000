@@ -339,6 +339,10 @@ def self_snapshot(refresh: bool = False) -> str:
                             + ("actif" if full_bulk else "éteint")))
     except Exception:
         keys_doc = "clés : inconnues"
+    try:
+        cmap = code_map()
+    except Exception:
+        cmap = ""
     prompts_list = ", ".join(prompts.PROMPTS.keys())
     chains = ", ".join(f"reason_{k} ({v[1]})" for k, v in raisonne.CHAINS.items())
     text = (
@@ -355,6 +359,9 @@ def self_snapshot(refresh: bool = False) -> str:
         "prompt_edits). Le fichier data/debug/prompt_repare.txt contient "
         "un prompt prêt pour réparer une erreur d'installation."
         + f"\n\nTES CLÉS : {keys_doc}"
+        + ("\n\nCARTE DE TON CODE (structure réelle — tu sais ce que chaque "
+           "partie fait, tu peux l'améliorer avec du sens) :\n" + cmap
+           if cmap else "")
         + f"\n\nSOURCES OUVERTES (limites respectées par toi-même) : {srcs}"
         + "\n\nAMÉLIORATION DE TOI-MÊME : le canal réel existe — l'outil "
         "improve_file fait réécrire un de tes fichiers par la fourmi (copie dans "
@@ -483,12 +490,17 @@ async def master_pass() -> dict:
                     "affiner tes futures suggestions) : "
                     + (", ".join(f"{c['id']} ({c.get('when', '')})"
                                  for c in past[-10:]) or "aucun")) if past else ""
+    feedback = db.get_config("ant_feedback", "")
+    fb_line = (f"PROBLÈMES SIGNALÉS PAR L'UTILISATEUR (à traiter en priorité, "
+               f"ne repropose pas ce qui a déjà échoué) : {feedback}") \
+        if feedback else ""
     prompt = (
         f"{self_snapshot(refresh=True)}\n\n"
         f"TES OUTILS (tu peux en lancer jusqu'à 3 par passe) :\n{tools_doc}\n\n"
         f"TA RONDE ACTUELLE (tu peux la réordonner librement) : {ronde_doc}\n\n"
         + (f"{keys_line}\n\n" if keys_line else "")
         + (f"{choices_line}\n\n" if choices_line else "")
+        + (f"{fb_line}\n\n" if fb_line else "")
         + f"JOURNAL RÉCENT :\n{_tail_journal(8)}\n\n"
         "TU ES AU SOMMET DE LA PYRAMIDE. Tu n'es pas cloisonnée dans des tâches "
         "pré-écrites : tu décides. Tu peux améliorer ton propre code via "
@@ -826,6 +838,40 @@ async def _t_read_own_code(args: dict) -> str:
     return f"{safe} ({len(text.splitlines())} lignes) :\n{text[:8000]}"
 
 
+def code_map() -> str:
+    """Carte sémantique du code : classes, fonctions, rôle de chaque module.
+    HAL ne lit pas bêtement des lignes — elle connaît la STRUCTURE et le
+    SENS de tout ce qu'elle est."""
+    import ast as _ast
+    out = []
+    for name in SOURCE_MODULES:
+        p = Path(__file__).parent / name
+        try:
+            tree = _ast.parse(p.read_text(encoding="utf-8"))
+        except (OSError, SyntaxError):
+            continue
+        fns, classes = [], []
+        for node in tree.body:
+            if isinstance(node, _ast.FunctionDef) or isinstance(
+                    node, _ast.AsyncFunctionDef):
+                doc = _ast.get_docstring(node) or ""
+                fns.append(f"{node.name}() — {doc.splitlines()[0][:70]}"
+                           if doc else f"{node.name}()")
+            elif isinstance(node, _ast.ClassDef):
+                methods = [n.name for n in node.body
+                           if isinstance(n, (_ast.FunctionDef,
+                                             _ast.AsyncFunctionDef))][:12]
+                classes.append(f"{node.name} [{', '.join(methods)}]")
+        out.append(f"{name} : "
+                   + ("; ".join(classes) + " | " if classes else "")
+                   + ", ".join(fns[:14]))
+    return "\n".join(out)
+
+
+async def _t_code_map(args: dict) -> str:
+    return "CARTE DE TON CODE :\n" + code_map()
+
+
 async def _t_reason(args: dict) -> str:
     """HAL raisonne avec la chaîne de pensée demandée."""
     chain = str(args.get("chain") or args.get("mode") or "cot").strip()
@@ -936,6 +982,8 @@ BRAIN_TOOLS = {
     "sources_digest": ("faire une veille open-data (arXiv, crypto, HN, Wikipédia)",
                        _t_sources_digest),
     "read_own_code": ("lire ton propre code source", _t_read_own_code),
+    "code_map": ("voir la carte sémantique de tout ton code (rôle de chaque partie)",
+                 _t_code_map),
     "reason_cot": ("raisonner étape par étape (chaîne de pensée, rapide)",
                    lambda a: _t_reason({**a, "chain": "cot"})),
     "reason_tot": ("raisonner en arbre de pensées (3 branches, la meilleure)",

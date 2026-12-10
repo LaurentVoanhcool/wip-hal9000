@@ -81,6 +81,9 @@ def main() -> int:
     ffmpeg = shutil.which("ffmpeg")
     check("ffmpeg (assemblage radio)", ffmpeg is not None,
           ffmpeg or "absent — fallback concat binaire (marche quand meme)")
+    piper = HERE / "piper" / "fr_FR-siwis-medium.onnx"
+    check("Voix locale Piper (instantanee, hors ligne)", piper.exists(),
+          "prete" if piper.exists() else "absente — edge-tts / SAPI utiliseront")
     keys = HERE / "api_keys.txt"
     n_keys = 0
     if keys.exists():
