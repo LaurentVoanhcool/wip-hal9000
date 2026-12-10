@@ -93,6 +93,28 @@ if errorlevel 1 (
 echo        Dependances OK : fastapi, uvicorn, httpx, edge-tts, faster-whisper,
 echo        pypdf, python-docx, Pillow, python-multipart.
 
+REM Reprise automatique : si un paquet critique manque (installation
+REM interrompue, pip partiel...), on l'installe individuellement.
+set "MISSING="
+python -c "import fastapi" 2>nul || set "MISSING=!MISSING! fastapi"
+python -c "import uvicorn" 2>nul || set "MISSING=!MISSING! uvicorn[standard]"
+python -c "import httpx" 2>nul || set "MISSING=!MISSING! httpx"
+python -c "import edge_tts" 2>nul || set "MISSING=!MISSING! edge-tts"
+python -c "import faster_whisper" 2>nul || set "MISSING=!MISSING! faster-whisper"
+python -c "import pypdf" 2>nul || set "MISSING=!MISSING! pypdf"
+python -c "import docx" 2>nul || set "MISSING=!MISSING! python-docx"
+python -c "import PIL" 2>nul || set "MISSING=!MISSING! Pillow"
+python -c "import multipart" 2>nul || set "MISSING=!MISSING! python-multipart"
+if defined MISSING (
+    echo        Paquets manquants detectes, reparation :!MISSING!
+    python -m pip install --upgrade!MISSING!
+    if errorlevel 1 (
+        echo        [ERREUR] Reparation impossible. Verifie la connexion internet.
+        pause & exit /b 1
+    )
+    echo        Reparation OK.
+)
+
 REM Pre-telechargement du modele Whisper (reconnaissance vocale, ~500 Mo)
 if not exist ".whisper_ready" (
     echo        Pre-telechargement du modele Whisper ^(une fois, 2-3 min^)...

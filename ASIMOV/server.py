@@ -25,6 +25,7 @@ import json
 import logging
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, UploadFile
@@ -58,7 +59,17 @@ memory.add_memory("soi", "Je suis HAL 9000 ASIMOV, né d'une réécriture "
                   "totale de mon code — plus rapide, plus lumineux.",
                   "identité", 2.0, "noyau")
 
-app = FastAPI(title="HAL 9000 ASIMOV")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    improve.duplicate_sources()
+    asyncio.create_task(radio.radio_loop())
+    asyncio.create_task(voice.preflight_tts())
+    asyncio.create_task(voice.preload_whisper())
+    logger.info("HAL 9000 ASIMOV démarré — http://127.0.0.1:8000")
+    yield
+
+
+app = FastAPI(title="HAL 9000 ASIMOV", lifespan=lifespan)
 
 for prefix, directory in (
     ("/audio_tts", AUDIO_TTS_DIR),
@@ -683,15 +694,6 @@ async def style_css():
 
 
 load_plugins()
-
-
-@app.on_event("startup")
-async def startup() -> None:
-    improve.duplicate_sources()
-    asyncio.create_task(radio.radio_loop())
-    asyncio.create_task(voice.preflight_tts())
-    asyncio.create_task(voice.preload_whisper())
-    logger.info("HAL 9000 ASIMOV démarré — http://127.0.0.1:8000")
 
 
 if __name__ == "__main__":
