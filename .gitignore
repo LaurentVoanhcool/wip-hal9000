@@ -10,6 +10,7 @@ ASIMOV/data/
 ASIMOV/venv/
 ASIMOV/piper/
 ASIMOV/plugins/
+ASIMOV/static/vendor/
 *.db
 *.db-shm
 *.db-wal

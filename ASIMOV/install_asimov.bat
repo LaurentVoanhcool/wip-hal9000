@@ -243,8 +243,8 @@ for /f "usebackq tokens=* delims=" %%L in (`findstr /R /V "^#" api_keys.txt 2^>n
 echo        Cles detectees : !KEYCOUNT!
 if !KEYCOUNT! EQU 0 (
     echo.
-    echo        >>> Ouvre api_keys.txt et colle tes cles Agnes AI, une par ligne,
-    echo        >>> puis relance ce programme ou utilise le menu ci-dessous.
+    echo        ^>^>^> Ouvre api_keys.txt et colle tes cles Agnes AI, une par ligne,
+    echo        ^>^>^> puis relance ce programme ou utilise le menu ci-dessous.
     notepad api_keys.txt
 )
 
@@ -287,10 +287,10 @@ echo.
 echo   Je suis passsee de l'ordinateur de bord au bureau central.
 echo   Toutes mes fonctions sont normales.
 echo.
-echo   >>> Chat    : http://localhost:8000  (le navigateur s'ouvre tout seul)
-echo   >>> Debug   : ASIMOV\data\debug\debug.log  (je le lis moi-meme)
-echo   >>> Reparer : ASIMOV\data\debug\prompt_repare.txt
-echo   >>> Fermer la fenetre pour arreter.
+echo   ^>^>^> Chat    : http://localhost:8000  (le navigateur s'ouvre tout seul)
+echo   ^>^>^> Debug   : ASIMOV\data\debug\debug.log  (je le lis moi-meme)
+echo   ^>^>^> Reparer : ASIMOV\data\debug\prompt_repare.txt
+echo   ^>^>^> Fermer la fenetre pour arreter.
 echo.
 start "" http://localhost:8000
 python server.py
@@ -338,9 +338,9 @@ echo    XX   L'INSTALLATION A BUTE SUR UN PROBLEME   XX
 echo   ============================================================
 echo    %~1
 echo.
-echo    >>> Ouvre ASIMOV\data\debug\prompt_repare.txt
+echo    ^>^>^> Ouvre ASIMOV\data\debug\prompt_repare.txt
 echo        (ou prompt_repare.txt a la racine si le dossier n'existe pas)
-echo    >>> Colle ce prompt dans le chat de HAL ou n'importe quelle IA :
+echo    ^>^>^> Colle ce prompt dans le chat de HAL ou n'importe quelle IA :
 echo        elle t'explique la panne et te repare pas a pas.
 echo   ============================================================
 echo.

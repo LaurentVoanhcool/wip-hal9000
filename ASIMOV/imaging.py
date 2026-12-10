@@ -179,4 +179,17 @@ def gallery(limit: int = 60) -> list[dict]:
         "SELECT id, url, prompt, style, context, created_at FROM images "
         "ORDER BY id DESC LIMIT ?", (limit,),
     ).fetchall()
-    return [dict(r) for r in rows]
+    out = []
+    purged = []
+    for r in rows:
+        d = dict(r)
+        name = (d.get("url") or "").rsplit("/", 1)[-1]
+        if name and not (IMAGES_DIR / name).exists():
+            purged.append((d["id"],))
+            continue
+        out.append(d)
+    if purged:
+        db.db().executemany("DELETE FROM images WHERE id = ?", purged)
+        db.db().commit()
+        logger.info("Galerie : %d image(s) fantome(s) purgee(s)", len(purged))
+    return out

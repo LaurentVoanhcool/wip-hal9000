@@ -111,7 +111,13 @@ async function playSequence(kind) {
   birthSkipped = false;
   $("birth-play").classList.remove("d-none");
   const skip = $("birth-skip");
-  skip.onclick = () => { birthSkipped = true; player.pause(); };
+  skip.onclick = async () => {
+    birthSkipped = true;
+    player.pause();
+    try { await fetch(kind === "birth" ? "/api/birth/skip"
+                                       : "/api/wakeup/skip",
+                    { method: "POST" }); } catch {}
+  };
   setBirthProgress(0.02);
   const url = kind === "birth" ? "/api/birth/segments" : "/api/wakeup/segments";
   if (kind === "wakeup") {
