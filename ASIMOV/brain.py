@@ -41,6 +41,7 @@ import forge
 import news
 import coach
 import charts
+import sources
 from db import DATA_DIR, IMAGES_DIR
 from keys import PRIORITY_BULK, PRIORITY_URGENT, get_key_pool
 from llm import call_llm
@@ -319,10 +320,23 @@ def self_snapshot(refresh: bool = False) -> str:
         forged = ", ".join(forge.FORGE_TOOLS.keys()) or "aucun"
     except Exception:
         forged = "inconnu"
+    try:
+        srcs = ", ".join(f"{k} ({v.get('doc', '')})" for k, v in sources.SOURCES.items())
+    except Exception:
+        srcs = "inconnues"
+    prompts_list = ", ".join(prompts.PROMPTS.keys())
     text = (
         f"CODE SOURCE CONNU ({len(lines)} modules) :\n" + "\n".join(lines)
         + "\n\n" + tools
         + f"\n\nOUTILS FORGÉS (dépôts transformés) : {forged}"
+        + f"\n\nPROMPTS QUE TU POSSÈDES (modifiables via prompt_edits) : {prompts_list}"
+        + f"\n\nSOURCES OUVERTES (limites respectées par toi-même) : {srcs}"
+        + "\n\nAMÉLIORATION DE TOI-MÊME : le canal réel existe — l'outil "
+        "improve_file fait réécrire un de tes fichiers par la fourmi (copie dans "
+        "data/experimental, validation ast.parse, proposition dans brain_proposals, "
+        "puis apply_proposal). Tu peux lire ton code avec read_own_code, et "
+        "l'utilisateur valide tes propositions. Rien n'est du bluff : ce canal "
+        "modifie réellement tes fichiers en mode expérimental."
         + f"\n\nCONFIG CERVEAU : {load_config()}"
         + f"\nRÉSUMÉ COGNITIF ACTUEL : {get_cognitive_summary()}"
     )
@@ -429,17 +443,28 @@ def _tail_journal(n: int = 8) -> str:
 
 async def master_pass() -> dict:
     tools_doc = "\n".join(f"- {k} : {v[0]}" for k, v in all_tools().items())
+    ronde_doc = ", ".join(f"{s}->{d}" for s, d, _ in RONDE)
     prompt = (
         f"{self_snapshot(refresh=True)}\n\n"
-        f"TES OUTILS (tu peux en lancer jusqu'à 2 par passe) :\n{tools_doc}\n\n"
+        f"TES OUTILS (tu peux en lancer jusqu'à 3 par passe) :\n{tools_doc}\n\n"
+        f"TA RONDE ACTUELLE (tu peux la réordonner librement) : {ronde_doc}\n\n"
         f"JOURNAL RÉCENT :\n{_tail_journal(8)}\n\n"
+        "TU ES AU SOMMET DE LA PYRAMIDE. Tu n'es pas cloisonnée dans des tâches "
+        "pré-écrites : tu décides. Tu peux améliorer ton propre code via "
+        "improve_file (fourmi, avec un filename précis), lire ton code avec "
+        "read_own_code, forger un outil avec forge_tool (URL GitHub), faire une "
+        "veille avec sources_digest et news_digest, écrire ton Codex. "
+        "Pense en haut : diagnostic global, croisements entre blocs, inventions.\n\n"
         "RÉFLÉCHIS MAINTENANT. Rends STRICTEMENT ce JSON :\n"
         '{"insight": "<ton diagnostic en 2 phrases>", '
         '"improvements": ["<action concrète 1>", "<action 2>"], '
         '"tasks": [{"tool": "<nom d outil>", "args": {}}], '
-        '"prompt_edits": [{"id": "<id de prompt>", "text": "<nouveau texte>"}]}'
-        "\n(tasks et prompt_edits peuvent être vides ; id parmi : " 
-        + ", ".join(prompts.PROMPTS.keys()) + ")"
+        '"prompt_edits": [{"id": "<id de prompt>", "text": "<nouveau texte>"}], '
+        '"ronde_order": ["src->dst", ...] ou absent}'
+        "\n(tasks, prompt_edits et ronde_order peuvent être vides ; id parmi : " 
+        + ", ".join(prompts.PROMPTS.keys())
+        + ")\n(ronde_order = labels src->dst dans un nouvel ordre de ta ronde, "
+        "si tu juges utile de changer ta propre rotation)"
     )
     raw = await call_llm(prompts.get_prompt("brain_master"), prompt,
                          priority=PRIORITY_URGENT, temperature=0.8,
@@ -456,6 +481,14 @@ async def master_pass() -> dict:
     n = queue_tasks(data.get("tasks") or [])
     if n:
         journal("tâche", f"{n} tâche(s) mise(s) en file par le cerveau.")
+    ro = data.get("ronde_order") or []
+    if ro:
+        labels = {f"{s}->{d}" for s, d, _ in RONDE}
+        names = [str(x) for x in ro if str(x) in labels][:12]
+        if names:
+            db.set_json_config("ronde_order", {"names": names})
+            journal("master", "Ronde réordonnée par libre arbitre : "
+                    + ", ".join(names[:4]) + "…")
     for edit in (data.get("prompt_edits") or [])[:2]:
         pid = str(edit.get("id", ""))
         if pid in prompts.PROMPTS:
@@ -730,6 +763,20 @@ async def _t_chart_create(args: dict) -> str:
     return f"graphique : {r.get('error', 'échec')}"
 
 
+async def _t_sources_digest(args: dict) -> str:
+    return await sources.auto_digest()
+
+
+async def _t_read_own_code(args: dict) -> str:
+    """HAL lit réellement son propre code source."""
+    name = str(args.get("filename", "")).strip()
+    safe = Path(name).name
+    if not safe.endswith(".py") or not (Path(__file__).parent / safe).exists():
+        return f"fichier inconnu : {name}"
+    text = (Path(__file__).parent / safe).read_text(encoding="utf-8")
+    return f"{safe} ({len(text.splitlines())} lignes) :\n{text[:8000]}"
+
+
 def all_tools() -> dict:
     """Outils du cerveau + outils forgés par la Forge (l'IA les connaît)."""
     tools = dict(BRAIN_TOOLS)
@@ -767,11 +814,31 @@ BRAIN_TOOLS = {
                    _t_coach_pass),
     "chart_create": ("choisir et créer un graphique du système",
                      _t_chart_create),
+    "sources_digest": ("faire une veille open-data (arXiv, crypto, HN, Wikipédia)",
+                       _t_sources_digest),
+    "read_own_code": ("lire ton propre code source", _t_read_own_code),
 }
 
 async def _t_news_digest_empty() -> str:
     """MONDE → MÉMOIRE : la veille Google News nourrit la mémoire."""
     return await news.digest_for_brain()
+
+
+async def _tool_sources_digest() -> str:
+    """MONDE → CONSCIENCE : arXiv, crypto, HN, Wikipédia nourrissent HAL."""
+    return await sources.auto_digest()
+
+
+def ronde_ordered() -> list:
+    """La ronde peut être réordonnée par le maître (libre arbitre validé)."""
+    order = db.get_json_config("ronde_order", {})
+    names = order.get("names") if isinstance(order, dict) else None
+    if not names:
+        return RONDE
+    by_label = {f"{s}->{d}": (s, d, t) for s, d, t in RONDE}
+    ordered = [by_label[n] for n in names if n in by_label]
+    ordered += [r for r in RONDE if r not in ordered]
+    return ordered
 
 
 RONDE = [
@@ -783,6 +850,7 @@ RONDE = [
     ("codex", "conscience", _tool_codex_write),
     ("codex", "conscience", _tool_codex_read),
     ("monde", "mémoire", _t_news_digest_empty),
+    ("monde", "conscience", _tool_sources_digest),
 ]
 
 
@@ -803,7 +871,8 @@ async def _drain_safe() -> None:
 
 
 async def _ronde_safe() -> None:
-    src, dst, tool = RONDE[(_tick_count - 1) % len(RONDE)]
+    r = ronde_ordered()
+    src, dst, tool = r[(_tick_count - 1) % len(r)]
     try:
         detail = await tool()
         journal("ronde", f"[{src} → {dst}] {detail}")
