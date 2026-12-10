@@ -4,5 +4,9 @@
   "emoji": "📻",
   "description": "Deux IA dialoguent sur un sujet, chaque replique est generee en voix (edge-tts).",
   "version": "1.0",
-  "route": "run"
+  "route": "run",
+  "test": {
+    "sujet": "l'IA et l'avenir de l'humanite",
+    "tours": 1
+  }
 }
