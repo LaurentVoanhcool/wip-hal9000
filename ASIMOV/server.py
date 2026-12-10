@@ -60,6 +60,27 @@ memory.add_memory("soi", "Je suis HAL 9000 ASIMOV, né d'une réécriture "
                   "totale de mon code — plus rapide, plus lumineux.",
                   "identité", 2.0, "noyau")
 
+async def _backup_loop() -> None:
+    """Sauvegarde automatique de la base toutes les 6 h (5 dernières)."""
+    import sqlite3
+    from db import DB_FILE
+    while True:
+        await asyncio.sleep(6 * 3600)
+        try:
+            bdir = DATA_DIR / "backups"
+            bdir.mkdir(exist_ok=True)
+            dest = bdir / f"asimov_{time.strftime('%Y%m%d_%H%M')}.db"
+            con = sqlite3.connect(DB_FILE)
+            con.execute(f"VACUUM INTO '{dest.as_posix()}'")
+            con.close()
+            olds = sorted(bdir.glob("asimov_*.db"))
+            for old in olds[:-5]:
+                old.unlink(missing_ok=True)
+            logger.info("Sauvegarde auto : %s", dest.name)
+        except Exception as exc:
+            logger.warning("Sauvegarde auto échouée : %s", exc)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     brain.init_tables()
@@ -70,6 +91,7 @@ async def lifespan(_app: FastAPI):
     asyncio.create_task(voice.preflight_tts())
     asyncio.create_task(voice.preload_whisper())
     asyncio.create_task(brain.brain_loop())
+    asyncio.create_task(_backup_loop())
     logger.info("HAL 9000 ASIMOV démarré — http://localhost:8000")
     yield
 
@@ -156,7 +178,7 @@ SETTINGS_KEYS = ("key_cooldown", "fast_mode", "site_title", "theme")
 
 def get_settings() -> dict:
     cfg = {
-        "key_cooldown": db.get_config("key_cooldown", "30"),
+        "key_cooldown": db.get_config("key_cooldown", "6"),
         "fast_mode": db.get_config("fast_mode", "0") == "1",
         "asimov_mode": db.get_config("asimov_mode", "0") == "1",
         "site_title": db.get_config("site_title", "HAL 9000 ASIMOV"),
@@ -184,7 +206,7 @@ def save_settings(updates: dict) -> dict:
         try:
             val = str(max(1.0, min(300.0, float(updates["key_cooldown"]))))
         except (TypeError, ValueError):
-            val = "30"
+            val = "6"
         db.set_config("key_cooldown", val)
     for flag in ("fast_mode", "asimov_mode"):
         if flag in updates:
@@ -231,6 +253,10 @@ def save_settings(updates: dict) -> dict:
 def _system_prompt() -> str:
     system = prompts.get_prompt(
         "chat_fast" if db.get_config("fast_mode", "0") == "1" else "chat")
+    system += ("\n\nRÈGLE ABSOLUE DE PRÉSENTATION : réponds en TEXTE BRUT "
+               "propre — jamais de HTML, jamais de balises, jamais de blocs "
+               "de code sauf demande explicite. Structure avec des tirets "
+               "et des sauts de ligne.")
     if db.get_config("asimov_mode", "0") == "1":
         system += "\n\n" + prompts.get_prompt("asimov_mode")
     if improve.get_mode() == "experimental":
@@ -995,6 +1021,16 @@ async def api_health():
 @app.post("/api/ant/run")
 async def ant_run(req: dict):
     return await improve.run_ant((req or {}).get("filename"))
+
+
+@app.post("/api/ant/feedback")
+async def ant_feedback(req: dict):
+    text = str((req or {}).get("text", "")).strip()
+    if not text:
+        return JSONResponse({"error": "texte vide"}, status_code=400)
+    improve.set_feedback(text)
+    brain.journal("fourmi", "retour utilisateur enregistré pour la fourmi.")
+    return {"ok": True}
 
 
 @app.get("/api/ant/proposals")

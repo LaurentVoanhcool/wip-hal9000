@@ -634,16 +634,71 @@ async function saveSettings() {
 
 /* ============================ CHAT ============================ */
 
+function stripHtml(text) {
+  return String(text ?? "").replace(/<[^>]*>/g, "")
+    .replace(/&lt;|&gt;/g, (m) => (m === "&lt;" ? "<" : ">"));
+}
+
 function addMsg(role, text) {
   const div = document.createElement("div");
   div.className = `msg ${role === "user" ? "user" : "assistant"}`;
   const when = new Date().toLocaleTimeString("fr-FR",
     { hour: "2-digit", minute: "2-digit" });
   div.innerHTML = `<div class="bubble"></div><div class="when">${when}</div>`;
-  div.querySelector(".bubble").textContent = text;
+  const bubble = div.querySelector(".bubble");
+  const clean = stripHtml(text);
+  if (role === "user") {
+    bubble.textContent = clean;
+  } else {
+    typewrite(bubble, clean);
+  }
   $("chat-box").appendChild(div);
   $("chat-box").scrollTop = $("chat-box").scrollHeight;
 }
+
+function typewrite(el, text) {
+  /* Effet streaming : HAL écrit sa réponse mot à mot, façon Jarvis. */
+  let i = 0;
+  const step = Math.max(2, Math.ceil(text.length / 180));
+  const timer = setInterval(() => {
+    i = Math.min(text.length, i + step);
+    el.textContent = text.slice(0, i);
+    $("chat-box").scrollTop = $("chat-box").scrollHeight;
+    if (i >= text.length) clearInterval(timer);
+  }, 18);
+}
+
+/* Toute panne devient expliquable : un clic, HAL analyse l'erreur. */
+function explainPanic(errText) {
+  const toast = document.createElement("div");
+  toast.className = "panic-toast";
+  toast.innerHTML = `<div class="small mb-2">⚠️ Une opération a échoué.</div>`;
+  const btn = document.createElement("button");
+  btn.className = "btn btn-dark btn-sm";
+  btn.textContent = "HAL, explique cette panne";
+  btn.onclick = async () => {
+    btn.textContent = "HAL analyse…";
+    btn.disabled = true;
+    try {
+      const r = await (await fetch("/api/coach", { method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({text:
+          `Explique cette panne et comment la réparer, pas à pas : ${errText}`})
+      })).json();
+      toast.innerHTML = `<div class="small">🛠 ${esc(stripHtml(r.reply ||
+        r.error || "pas de réponse"))}</div>`;
+    } catch (e) {
+      toast.innerHTML = `<div class="small">Analyse impossible : ${e}</div>`;
+    }
+    setTimeout(() => toast.remove(), 25000);
+  };
+  toast.appendChild(btn);
+  document.body.appendChild(toast);
+  setTimeout(() => toast.remove(), 30000);
+}
+window.addEventListener("unhandledrejection", (e) => {
+  explainPanic(String(e.reason).slice(0, 300));
+});
 
 async function sendText() {
   const text = $("chat-input").value.trim();
@@ -1110,6 +1165,10 @@ async function refreshHealth() {
   try {
     const h = await (await fetch("/api/health")).json();
     $("health-dot").className = `badge ${h.keys_total ? "bg-success" : "bg-warning"}`;
+    const pill = $("keys-pill");
+    if (pill) pill.textContent =
+      `⚡ ${h.keys_total} clé(s) · TTS ${h.tts_available ? "prêt" : "KO"}` +
+      ` · cerveau ${h.ia_mode} · ${h.whisper_loaded ? "oreille prête" : "oreille en charge"}`;
   } catch {
     $("health-dot").className = "badge bg-danger";
   }
@@ -1250,6 +1309,17 @@ $("search-go").onclick = doSearch;
 $("search-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") doSearch();
 });
+$("ant-feedback-save").onclick = async () => {
+  const t = $("ant-feedback").value.trim();
+  if (!t) return;
+  const r = await (await fetch("/api/ant/feedback", { method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({text: t})})).json();
+  $("ant-feedback-status").textContent =
+    r.ok ? "✅ la fourmi en tiendra compte à sa prochaine passe" :
+    (r.error || "erreur");
+  if (r.ok) $("ant-feedback").value = "";
+};
 $("keys-reload").onclick = async () => {
   await fetch("/api/keys/reload", { method: "POST" }); loadKeys();
 };
