@@ -1,0 +1,80 @@
+/* HAL 9000 R1 — fond clair, texte noir, accents verts Kubrick. */
+
+:root {
+  --hal-green-dark: #0a1f0d;
+  --hal-green: #17b45a;
+  --hal-red: #e0362c;
+}
+
+body {
+  background: #f4f6f4;
+  color: #111;
+}
+
+/* ---------- Écran de naissance / réveil ---------- */
+.screen-birth {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: radial-gradient(ellipse at center,
+              #123a1c 0%, var(--hal-green-dark) 70%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+}
+
+.eye-hal {
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, #ffe9a8 0 18%,
+              var(--hal-red) 18% 34%, #200 34% 100%);
+  box-shadow: 0 0 90px 24px rgba(224, 54, 44, .45);
+  animation: eye-breathe 4.5s ease-in-out infinite;
+  margin-bottom: 3rem;
+}
+
+@keyframes eye-breathe {
+  0%, 100% { opacity: .75; transform: scale(1); }
+  50%      { opacity: 1;   transform: scale(1.06); }
+}
+
+.birth-form-wrap { max-width: 620px; width: 92%; max-height: 80vh; overflow: auto; }
+.birth-form { border-radius: 12px; padding: 1.5rem; box-shadow: 0 0 60px rgba(0,0,0,.6); }
+
+.birth-play { height: 55vh; display: flex; align-items: flex-end; justify-content: center; }
+.birth-subtitle {
+  color: #eaf6ea;
+  font-size: 1.35rem;
+  text-align: center;
+  max-width: 760px;
+  min-height: 4.2em;
+  text-shadow: 0 2px 14px #000;
+  letter-spacing: .03em;
+}
+
+/* ---------- Chat ---------- */
+.chat-box {
+  height: 55vh;
+  overflow-y: auto;
+  border: 1px solid #d6ddd6;
+  border-radius: 10px;
+  padding: 1rem;
+}
+
+.msg { margin-bottom: .8rem; max-width: 85%; }
+.msg .bubble { padding: .6rem .9rem; border-radius: 12px; }
+.msg.user { margin-left: auto; }
+.msg.user .bubble { background: #111; color: #f4f6f4; border-radius: 12px 12px 2px 12px; }
+.msg.assistant .bubble { background: #fff; border: 1px solid #d6ddd6; border-radius: 12px 12px 12px 2px; }
+.msg .when { font-size: .7rem; color: #888; margin-top: .15rem; }
+
+/* ---------- Décor / galerie ---------- */
+.deco-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .5rem; }
+.deco-grid img { width: 100%; border-radius: 8px; display: block; box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+
+/* ---------- Divers ---------- */
+.nav-link.active { font-weight: 600; }
+#health-dot { transition: background .3s; }
+.list-group-item small { color: #666; }
