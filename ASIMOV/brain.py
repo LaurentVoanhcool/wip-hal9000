@@ -42,6 +42,8 @@ import news
 import coach
 import charts
 import sources
+import raisonne
+import debuglog
 from db import DATA_DIR, IMAGES_DIR
 from keys import PRIORITY_BULK, PRIORITY_URGENT, get_key_pool
 from llm import call_llm
@@ -325,11 +327,20 @@ def self_snapshot(refresh: bool = False) -> str:
     except Exception:
         srcs = "inconnues"
     prompts_list = ", ".join(prompts.PROMPTS.keys())
+    chains = ", ".join(f"reason_{k} ({v[1]})" for k, v in raisonne.CHAINS.items())
     text = (
         f"CODE SOURCE CONNU ({len(lines)} modules) :\n" + "\n".join(lines)
         + "\n\n" + tools
         + f"\n\nOUTILS FORGÉS (dépôts transformés) : {forged}"
         + f"\n\nPROMPTS QUE TU POSSÈDES (modifiables via prompt_edits) : {prompts_list}"
+        + f"\n\nCHAÎNES DE RAISONNEMENT (outils séparés, choisis LA BONNE "
+        f"selon le problème, tu en as plusieurs — pas une seule fusionnée) : "
+        f"{chains}"
+        + "\n\nFILE DE DEBUG : data/debug/debug.log enregistre tout ce qui "
+        "rate (tool read_debug_log) — quand tu y vois des incidents, "
+        "analyse-les et propose un correctif réel (improve_file ou "
+        "prompt_edits). Le fichier data/debug/prompt_repare.txt contient "
+        "un prompt prêt pour réparer une erreur d'installation."
         + f"\n\nSOURCES OUVERTES (limites respectées par toi-même) : {srcs}"
         + "\n\nAMÉLIORATION DE TOI-MÊME : le canal réel existe — l'outil "
         "improve_file fait réécrire un de tes fichiers par la fourmi (copie dans "
@@ -777,6 +788,35 @@ async def _t_read_own_code(args: dict) -> str:
     return f"{safe} ({len(text.splitlines())} lignes) :\n{text[:8000]}"
 
 
+async def _t_reason(args: dict) -> str:
+    """HAL raisonne avec la chaîne de pensée demandée."""
+    chain = str(args.get("chain") or args.get("mode") or "cot").strip()
+    question = str(args.get("question") or args.get("subject") or "")
+    out = await raisonne.reason(chain, question)
+    journal("raisonnement", f"[{chain}] {out[:120]}")
+    return out[:2000] or f"raisonnement {chain} : sortie vide"
+
+
+async def _t_read_debug(args: dict) -> str:
+    """HAL relit ses incidents et cherche une solution."""
+    errs = debuglog.errors_recent(80)
+    if not errs:
+        return "debug.log : aucun incident récent — système sain."
+    return ("Incidents récents (debug.log) :\n" + "\n".join(errs[-15:])
+            + "\n\n→ Analyser ces incidents, trouver la cause, proposer un "
+              "correctif via improve_file ou une amélioration.")
+
+
+async def _tool_debug_watch() -> str:
+    """CONSCIENCE → VIGILANCE : HAL surveille son fichier debug."""
+    errs = debuglog.errors_recent(40)
+    if not errs:
+        return f"debug sain ({debuglog.DEBUG_LOG.stat().st_size} octets)"
+    journal("vigilance", f"debug.log : {len(errs)} incident(s) récent(s) — "
+                         "read_debug_log pour l'analyse.")
+    return f"{len(errs)} incident(s) récent(s) dans debug.log"
+
+
 def all_tools() -> dict:
     """Outils du cerveau + outils forgés par la Forge (l'IA les connaît)."""
     tools = dict(BRAIN_TOOLS)
@@ -817,6 +857,20 @@ BRAIN_TOOLS = {
     "sources_digest": ("faire une veille open-data (arXiv, crypto, HN, Wikipédia)",
                        _t_sources_digest),
     "read_own_code": ("lire ton propre code source", _t_read_own_code),
+    "reason_cot": ("raisonner étape par étape (chaîne de pensée, rapide)",
+                   lambda a: _t_reason({**a, "chain": "cot"})),
+    "reason_tot": ("raisonner en arbre de pensées (3 branches, la meilleure)",
+                   lambda a: _t_reason({**a, "chain": "tot"})),
+    "reason_reflexion": ("raisonner par réflexion (brouillon, critique, corrigé)",
+                         lambda a: _t_reason({**a, "chain": "reflexion"})),
+    "reason_debate": ("raisonner par débat interne (optimiste, sceptique, juge)",
+                      lambda a: _t_reason({**a, "chain": "debate"})),
+    "reason_socratic": ("raisonner socratiquement (questions avant réponse)",
+                        lambda a: _t_reason({**a, "chain": "socratic"})),
+    "reason_plan": ("raisonner par plan puis exécution (gros chantiers)",
+                    lambda a: _t_reason({**a, "chain": "plan"})),
+    "read_debug_log": ("relire tes incidents (debug.log) et chercher une solution",
+                       _t_read_debug),
 }
 
 async def _t_news_digest_empty() -> str:
@@ -851,6 +905,7 @@ RONDE = [
     ("codex", "conscience", _tool_codex_read),
     ("monde", "mémoire", _t_news_digest_empty),
     ("monde", "conscience", _tool_sources_digest),
+    ("conscience", "vigilance", _tool_debug_watch),
 ]
 
 

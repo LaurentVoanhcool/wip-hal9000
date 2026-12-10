@@ -63,6 +63,8 @@ memory.add_memory("soi", "Je suis HAL 9000 ASIMOV, né d'une réécriture "
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     brain.init_tables()
+    import debuglog
+    debuglog.init()
     improve.duplicate_sources()
     asyncio.create_task(radio.radio_loop())
     asyncio.create_task(voice.preflight_tts())
@@ -614,6 +616,12 @@ async def _coach_bg():
         brain.journal("coach", str(r)[:140])
     except Exception as exc:
         brain.journal("coach", f"échec : {exc}")
+
+
+@app.get("/api/debug")
+async def debug_status():
+    import debuglog
+    return debuglog.status()
 
 
 @app.get("/api/sources")
