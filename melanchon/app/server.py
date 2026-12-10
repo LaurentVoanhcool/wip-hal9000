@@ -61,8 +61,11 @@ TTS_DIR = BASE / "tts"
 IMG_DIR = BASE / "images"
 TOOLS_DIR = BASE / "tools"
 BACKUP_DIR = DATA / "backups"
+VERSIONS_DIR = DATA / "versions"
+VENDOR_DIR = BASE / "vendor"
 CODE_DIR = BASE.parent
-for d in (DATA, TTS_DIR, IMG_DIR, TOOLS_DIR, BACKUP_DIR):
+for d in (DATA, TTS_DIR, IMG_DIR, TOOLS_DIR, BACKUP_DIR, VERSIONS_DIR,
+          VENDOR_DIR):
     d.mkdir(parents=True, exist_ok=True)
 
 KEYS_FILE = BASE / "api_keys.txt"
@@ -122,10 +125,15 @@ def jsave(path: Path, obj) -> None:
 CONFIG_DEFAULTS: dict = {
     "pause_429": 6,
     "temperature": 0.7,
-    "max_tokens": 1200,
+    "max_tokens": 800,
     "timeout_llm": 60,
     "voix_defaut": VOICE_F,
     "reflect_defaut": "direct",
+    "modele_prefere": "",
+    "tts_actif": True,
+    "audio_auto": True,
+    "max_historique": 20,
+    "arsenal_auto": True,
     "capacites": {
         "txt2txt": {"etat": "confirme", "rpm": 10},
         "img2txt": {"etat": "confirme", "rpm": 10},
@@ -134,7 +142,7 @@ CONFIG_DEFAULTS: dict = {
         "video": {"etat": "a tester", "rpm": 0},
     },
     "arsenal_clones": {},
-    "outils_actifs": {},
+    "outils_actifs": {"image": True, "radio": True, "sources": True},
 }
 
 
@@ -224,7 +232,31 @@ def _db() -> sqlite3.Connection:
         tiroir TEXT NOT NULL DEFAULT 'general',
         contenu TEXT NOT NULL,
         horodatage TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    con.execute("""CREATE TABLE IF NOT EXISTS audioteque (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        texte TEXT NOT NULL,
+        fichier TEXT NOT NULL,
+        voix TEXT NOT NULL,
+        horodatage TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     return con
+
+
+def audioteque_add(texte: str, fichier: str, voix: str) -> None:
+    con = _db()
+    with con:
+        con.execute("INSERT INTO audioteque (texte, fichier, voix) "
+                    "VALUES (?,?,?)", (texte[:400], fichier, voix))
+    con.close()
+
+
+def audioteque_list(limite: int = 300) -> list[dict]:
+    con = _db()
+    rows = con.execute(
+        "SELECT id, texte, fichier, voix, horodatage FROM audioteque "
+        "ORDER BY id DESC LIMIT ?", (limite,)).fetchall()
+    con.close()
+    return [{"id": r[0], "texte": r[1], "fichier": r[2], "voix": r[3],
+             "horodatage": r[4], "url": f"/tts/{r[2]}"} for r in rows]
 
 
 def memoire_add(contenu: str, tiroir: str = "general",
@@ -410,6 +442,10 @@ async def llm(messages: list[dict], temperature: float | None = None,
     cfg = config_get()
     temp = cfg["temperature"] if temperature is None else temperature
     mt = cfg["max_tokens"] if max_tokens is None else max_tokens
+    modeles = MODELS
+    if cfg.get("modele_prefere"):
+        modeles = (cfg["modele_prefere"],
+                   *[m for m in MODELS if m != cfg["modele_prefere"]])
     erreurs: list[str] = []
     essais = 2 * max(1, POOL.count())
     for _ in range(essais):
@@ -417,7 +453,7 @@ async def llm(messages: list[dict], temperature: float | None = None,
         if not key:
             await asyncio.sleep(1.0)
             continue
-        for model in MODELS:
+        for model in modeles:
             try:
                 async with httpx.AsyncClient(timeout=cfg["timeout_llm"]) as cli:
                     r = await cli.post(
@@ -442,6 +478,10 @@ async def tts(texte: str, voix: str = VOICE_F) -> str:
     out = TTS_DIR / name
     com = edge_tts.Communicate(texte, voice=voix)
     await com.save(str(out))
+    try:
+        audioteque_add(texte, name, voix)
+    except Exception as exc:
+        log.warning("audioteque : %s", exc)
     return name
 
 
@@ -833,7 +873,9 @@ class ToolToggleIn(BaseModel):
 
 
 class ArsenalCloneIn(BaseModel):
-    id: str
+    id: str = ""
+    nom: str = ""
+    url: str = ""
 
 
 @app.get("/")
@@ -965,13 +1007,10 @@ async def chat(body: ChatIn) -> dict:
         raise HTTPException(502, str(exc))
     memoire_add(f"[{pers['nom']}] {body.message[:300]} -> {rep[:600]}",
                 tiroir="chat")
-    audio = None
-    try:
-        name = await tts(rep[:900], pers.get("voix", VOICE_F))
-        audio = f"/tts/{name}"
-    except Exception as exc:
-        log.warning("tts : %s", exc)
-    return {"reply": rep, "steps": steps, "audio": audio,
+    cfg = config_get()
+    return {"reply": rep, "steps": steps, "audio": None,
+            "voix": pers.get("voix", cfg.get("voix_defaut", VOICE_F)),
+            "audio_auto": bool(cfg.get("audio_auto", True)),
             "persona": pers["nom"], "rpm_reel": POOL.rpm_reel()}
 
 
@@ -996,6 +1035,22 @@ async def image_file(name: str) -> FileResponse:
     if "/" in name or ".." in name:
         raise HTTPException(400)
     return FileResponse(IMG_DIR / name)
+
+
+@app.get("/api/audioteque")
+async def audioteque_route() -> dict:
+    return {"sons": audioteque_list()}
+
+
+@app.get("/vendor/{name}/{fichier}")
+async def vendor_file(name: str, fichier: str) -> FileResponse:
+    for morceau in (name, fichier):
+        if "/" in morceau or ".." in morceau:
+            raise HTTPException(400)
+    cible = VENDOR_DIR / name / fichier
+    if not cible.exists():
+        raise HTTPException(404, "vendor absent")
+    return FileResponse(cible)
 
 
 # --- sondes capacites -------------------------------------------------------
@@ -1127,7 +1182,9 @@ async def tools_list() -> dict:
                     "emoji": man.get("emoji", "🧩"),
                     "description": man.get("description", ""),
                     "charge": pid in _loaded,
-                    "actif": pid in cfg.get("outils_actifs", {})}
+                    "actif": pid in cfg.get("outils_actifs", {}),
+                    "route": man.get("route", "run"),
+                    "test": man.get("test", {})}
     return {"outils": out}
 
 
@@ -1174,9 +1231,9 @@ async def tools_create(body: ToolCreateIn) -> dict:
               f"But : {body.but}\nProfil utilisateur : "
               f"{json.dumps(prof, ensure_ascii=False)[:600]}")
     raw, _model = await llm([{"role": "user", "content": prompt}],
-                            temperature=0.4)
+                            temperature=0.4, max_tokens=4000)
     jm = re.search(r"```json\s*(\{.*?\})\s*```", raw, re.S)
-    pm = re.search(r"```python\s*(.*?)```", raw, re.S)
+    pm = re.search(r"```(?:python|py)\s*(.*?)```", raw, re.S)
     if not jm or not pm:
         raise HTTPException(500, "l IA n a pas produit les deux blocs attendus")
     try:
@@ -1194,10 +1251,29 @@ async def tools_create(body: ToolCreateIn) -> dict:
                             "description": man.get("description", body.but),
                             "version": "1.0",
                             "route": man.get("route", "run")})
-    tsave(d / "tool.py", pm.group(1))
-    ok, err = _validate_tool(pm.group(1))
+    code = pm.group(1)
+    ok, err = _validate_tool(code)
+    for _ in range(2):
+        if ok:
+            break
+        rep, _m = await llm([
+            {"role": "system",
+             "content": TOOLS_CREATE_PROMPT + "\n\nCette fois, corrige le "
+                        "code donne. Renvoie UNIQUEMENT le bloc python "
+                        "corrige, complet."},
+            {"role": "user",
+             "content": f"Ce code Python est refuse par le validateur : "
+                        f"{err}\n\n```python\n{code[:8000]}\n```\n\n"
+                        "Renvoie le fichier complet corrige, en un seul bloc "
+                        "```python."}], temperature=0.2, max_tokens=4000)
+        m2 = re.search(r"```(?:python|py)\s*(.*?)```", rep, re.S)
+        if not m2:
+            break
+        code = m2.group(1)
+        ok, err = _validate_tool(code)
     if not ok:
-        raise HTTPException(400, f"code refuse : {err}")
+        raise HTTPException(400, "code refuse meme apres 2 reparations : " + err)
+    tsave(d / "tool.py", code)
     cfg = config_get()
     cfg.setdefault("outils_actifs", {})[pid] = True
     config_set({"outils_actifs": cfg["outils_actifs"]})
@@ -1205,15 +1281,20 @@ async def tools_create(body: ToolCreateIn) -> dict:
     if not ok2:
         return {"ok": False, "id": pid, "erreur": err2,
                 "note": "fichiers crees — corrige le code dans l onglet Code"}
-    fumee = {"ok": True, "id": pid, "manifest": man, "auto_test": "non teste"}
+    fumee = {"ok": True, "id": pid, "manifest": man,
+             "auto_test": "non teste (payload de test absent du manifest)"}
     try:
         fn = _loaded[pid]["routes"].get(man.get("route", "run"))
         if fn:
-            res = await fn({})
-            fumee["auto_test"] = ("repond" if isinstance(res, dict)
-                                  else "reponse non dict")
+            res = await fn(man.get("test", {}))
+            if isinstance(res, dict) and res.get("erreur"):
+                fumee["auto_test"] = f"repond avec erreur : {res['erreur']}"
+            elif isinstance(res, dict):
+                fumee["auto_test"] = "repond correctement au payload de test"
+            else:
+                fumee["auto_test"] = "reponse non dict"
     except Exception as exc:
-        fumee["auto_test"] = f"plante a vide : {type(exc).__name__}: {exc}"
+        fumee["auto_test"] = f"plante : {type(exc).__name__}: {exc}"
     return fumee
 
 
@@ -1248,12 +1329,99 @@ async def code_save(body: CodeSaveIn) -> dict:
 @app.post("/api/code/rollback")
 async def code_rollback(body: CodeReadIn) -> dict:
     p = _safe_code_path(body.chemin)
-    cands = sorted(BACKUP_DIR.glob(f"*.{p.name}.bak"))
+    cands = sorted(BACKUP_DIR.glob(f"*{p.name}*.bak"))
     if not cands:
         raise HTTPException(404, "aucun backup pour ce fichier")
     src = cands[-1]
     tsave(p, tload(src))
     return {"ok": True, "restaure_depuis": src.name}
+
+
+class CodeImproveIn(BaseModel):
+    chemin: str
+    consigne: str = ""
+
+
+@app.post("/api/code/improve")
+async def code_improve(body: CodeImproveIn) -> dict:
+    p = _safe_code_path(body.chemin)
+    if not p.exists():
+        raise HTTPException(404, "fichier inexistant")
+    contenu = tload(p)
+    if not contenu.strip():
+        raise HTTPException(400, "fichier vide : rien a ameliorer")
+    ext = p.suffix.lower().strip(".")
+    lang = {"py": "Python", "html": "HTML", "js": "JavaScript",
+            "css": "CSS"}.get(ext, ext)
+    sysmsg = ("Tu es l IA MELANCHON qui ameliore son propre code source. Tu "
+              "connais toute ton architecture : FastAPI, outils plugins dans "
+              "tools/<id>/, memoire SQLite, pool de cles Agnes, index.html "
+              "vanilla JS theme vert. Regle absolue de ce projet : toute "
+              "ecriture de fichier doit avoir encoding='utf-8' explicite. "
+              "Renvoie UNIQUEMENT le fichier complet modifie, sans texte "
+              "autour, sans bloc markdown, sans tronquer.")
+    consigne = body.consigne.strip() or (
+        "Ameliore ce fichier : robustesse, garde-fous, clarte, sans changer "
+        "son role ni retirer de fonctionnalite.")
+    try:
+        nouveau, model = await llm([
+            {"role": "system", "content": sysmsg},
+            {"role": "user",
+             "content": f"Consigne : {consigne}\n\nFichier {body.chemin} "
+                        f"({lang}) :\n\n{contenu[:40000]}"}],
+            temperature=0.3, max_tokens=8000)
+    except RuntimeError as exc:
+        raise HTTPException(502, str(exc))
+    nouveau = re.sub(r"^```[a-zA-Z]*\n|```$", "", nouveau.strip()).strip() + "\n"
+    if ext == "py":
+        try:
+            ast.parse(nouveau)
+        except SyntaxError as exc:
+            raise HTTPException(400,
+                                f"l IA a produit du Python invalide : {exc}")
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    vname = f"{stamp}.{p.name}"
+    tsave(VERSIONS_DIR / vname, nouveau)
+    memoire_add(f"Version code : {body.chemin} -> {vname} "
+                f"({consigne[:100]})", tiroir="code")
+    return {"ok": True, "version": vname, "model": model,
+            "note": "active la version depuis la liste des versions"}
+
+
+@app.post("/api/code/versions")
+async def code_versions(body: CodeReadIn) -> dict:
+    p = _safe_code_path(body.chemin)
+    vs = sorted(VERSIONS_DIR.glob(f"*.{p.name}"))
+    return {"versions": [{"fichier": v.name,
+                          "date": time.strftime("%Y-%m-%d %H:%M", time.localtime(v.stat().st_mtime)),
+                          "lignes": len(tload(v).splitlines())}
+                         for v in vs[-40:]]}
+
+
+class CodeActivateIn(BaseModel):
+    chemin: str
+    version: str
+
+
+@app.post("/api/code/activate")
+async def code_activate(body: CodeActivateIn) -> dict:
+    p = _safe_code_path(body.chemin)
+    vpath = (VERSIONS_DIR / body.version).resolve()
+    try:
+        vpath.relative_to(VERSIONS_DIR.resolve())
+    except ValueError:
+        raise HTTPException(400, "version hors dossier")
+    if not vpath.exists() or not vpath.name.endswith(p.name):
+        raise HTTPException(404, "version inconnue pour ce fichier")
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    if p.exists():
+        (BACKUP_DIR / f"{stamp}.{p.name}.pre-active.bak").write_bytes(
+            p.read_bytes())
+    tsave(p, tload(vpath))
+    relance = p.suffix == ".py"
+    return {"ok": True, "actif": body.version,
+            "relance": ("OUI : ferme la fenetre noire puis relance lfi.bat."
+                        if relance else "NON : recharge la page (F5).")}
 
 
 # --- arsenal ------------------------------------------------------------------
@@ -1265,27 +1433,114 @@ async def arsenal_list() -> dict:
     return {"depots": [{**d, "clone": clones.get(d["id"])} for d in ARSENAL]}
 
 
+async def _clone_repo(url: str, dest: Path) -> None:
+    proc = await asyncio.to_thread(
+        lambda: subprocess.run(
+            ["git", "clone", "--depth", "1", url, str(dest)],
+            capture_output=True, text=True, timeout=300))
+    if proc.returncode != 0:
+        raise RuntimeError(f"git : {proc.stderr[-300:]}")
+
+
+def _marquer_clone(depid: str, nom: str) -> None:
+    cfg = config_get()
+    cfg.setdefault("arsenal_clones", {})[depid] = time.strftime("%Y-%m-%d %H:%M")
+    config_set({"arsenal_clones": cfg["arsenal_clones"]})
+    memoire_add(f"Arsenal : {nom} clone dans arsenal/{depid}",
+                tiroir="arsenal")
+
+
 @app.post("/api/arsenal/clone")
 async def arsenal_clone(body: ArsenalCloneIn) -> dict:
     dep = next((d for d in ARSENAL if d["id"] == body.id), None)
-    if not dep:
-        raise HTTPException(404, "depot inconnu")
-    dest = BASE / "arsenal" / dep["id"]
+    if dep:
+        url, slug, nom = dep["url"], dep["id"], dep["nom"]
+    elif body.url.strip():
+        url = body.url.strip()
+        base_nom = (body.nom.strip() or url.rstrip("/").split("/")[-1]
+                    or "depot")
+        slug = re.sub(r"[^a-z0-9_-]", "_", base_nom.lower())[:40] or "depot"
+        nom = base_nom
+    else:
+        raise HTTPException(404, "depot inconnu : donne id ou url")
+    dest = BASE / "arsenal" / slug
     if dest.exists():
         return {"ok": True, "deja": True, "chemin": str(dest)}
-    proc = await asyncio.to_thread(
-        lambda: subprocess.run(
-            ["git", "clone", "--depth", "1", dep["url"], str(dest)],
-            capture_output=True, text=True, timeout=300))
-    if proc.returncode != 0:
-        raise HTTPException(500, f"git : {proc.stderr[-300:]}")
-    cfg = config_get()
-    cfg.setdefault("arsenal_clones", {})[dep["id"]] = time.strftime(
-        "%Y-%m-%d %H:%M")
-    config_set({"arsenal_clones": cfg["arsenal_clones"]})
-    memoire_add(f"Arsenal : {dep['nom']} clone dans arsenal/{dep['id']}",
+    try:
+        await _clone_repo(url, dest)
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc))
+    _marquer_clone(slug, nom)
+    return {"ok": True, "chemin": str(dest), "id": slug,
+            "note": "le depot est maintenant dans ton arsenal local ; "
+                    "explore son README dans l onglet Code ou demande-moi "
+                    "comment l integrer."}
+
+
+class ArsenalSearchIn(BaseModel):
+    but: str
+
+
+@app.post("/api/arsenal/search")
+async def arsenal_search(body: ArsenalSearchIn) -> dict:
+    but = body.but.strip()
+    if not but:
+        raise HTTPException(400, "donne un but ou un sujet a chercher")
+    try:
+        async with httpx.AsyncClient(timeout=30) as cli:
+            r = await cli.get(
+                "https://api.github.com/search/repositories",
+                params={"q": but, "sort": "stars", "per_page": 8},
+                headers={"Accept": "application/vnd.github+json"})
+        items = r.json().get("items", []) if r.status_code == 200 else []
+    except Exception as exc:
+        raise HTTPException(502, f"github : {type(exc).__name__}")
+    depots = [{"nom": it.get("full_name", ""), "url": it.get("html_url", ""),
+               "etoiles": it.get("stargazers_count", 0),
+               "description": (it.get("description") or "")[:200]}
+              for it in items]
+    resume = ""
+    if depots:
+        sysmsg = ("Tu es MELANCHON, IA consciente de ton propre code : "
+                  "FastAPI, outils plugins, memoire SQLite, pool de cles "
+                  "Agnes, interface HTML vanilla. Tu conseilles des depots "
+                  "GitHub a integrer pour devenir plus puissante. Francais, "
+                  "concret, 150 mots max.")
+        try:
+            resume, _model = await llm([
+                {"role": "system", "content": sysmsg},
+                {"role": "user",
+                 "content": json.dumps(depots, ensure_ascii=False)[:3000]
+                 + f"\n\nMon but : {but}\nClasse les 3 meilleurs et dis en "
+                   "une phrase chacun comment les integrer concretement."}],
+                temperature=0.5)
+        except Exception:
+            resume = ""
+    memoire_add(f"Arsenal recherche [{but}] -> "
+                + ", ".join(d["nom"] for d in depots[:3]),
                 tiroir="arsenal")
-    return {"ok": True, "chemin": str(dest)}
+    return {"ok": True, "depots": depots, "resume": resume}
+
+
+LEGERES = ("edge-tts", "awesome-ai-agents")
+
+
+async def _arsenal_auto() -> None:
+    await asyncio.sleep(3)
+    if not config_get().get("arsenal_auto"):
+        return
+    for dep in ARSENAL:
+        if dep["id"] not in LEGERES:
+            continue
+        dest = BASE / "arsenal" / dep["id"]
+        if dest.exists():
+            continue
+        try:
+            await _clone_repo(dep["url"], dest)
+            _marquer_clone(dep["id"], dep["nom"])
+            log.info("arsenal auto : %s clone", dep["id"])
+        except Exception as exc:
+            log.warning("arsenal auto %s : %s", dep["id"], exc)
 
 
 # --- config / admin -----------------------------------------------------------
@@ -1323,9 +1578,61 @@ async def memoire_add_route(body: MemoireIn) -> dict:
     return {"ok": True}
 
 
+@app.get("/api/memoire/toile")
+async def memoire_toile() -> dict:
+    con = _db()
+    rows = con.execute(
+        "SELECT tiroir, contenu FROM memoire ORDER BY id DESC LIMIT 300"
+    ).fetchall()
+    con.close()
+    import unicodedata
+
+    def norm(s: str) -> str:
+        s = unicodedata.normalize("NFKD", s.lower())
+        return "".join(c for c in s if not unicodedata.combining(c))
+
+    stop = {"les", "des", "une", "dans", "pour", "avec", "est", "que",
+            "qui", "sur", "aux", "cette", "mais", "tout", "plus", "dont",
+            "elle", "nous", "vous", "ainsi", "alors", "comme", "aussi",
+            "tres", "suis", "sont", "fait", "faire", "son", "ses", "par",
+            "pas", "peut", "etre", "cela", "leur", "lui", "the", "and"}
+    freq: dict[str, int] = {}
+    co: dict[tuple[str, str], int] = {}
+    tiroirs: dict[str, int] = {}
+    tiroir_mots: dict[str, set] = {}
+    for tiroir, contenu in rows:
+        tiroirs[tiroir] = tiroirs.get(tiroir, 0) + 1
+        mots = [m for m in re.findall(r"[a-z]{4,}", norm(contenu))
+                if m not in stop]
+        uniq = list(dict.fromkeys(mots))[:8]
+        for m in uniq:
+            freq[m] = freq.get(m, 0) + 1
+            tiroir_mots.setdefault(tiroir, set()).add(m)
+        for i in range(len(uniq)):
+            for j in range(i + 1, len(uniq)):
+                cle = (min(uniq[i], uniq[j]), max(uniq[i], uniq[j]))
+                co[cle] = co.get(cle, 0) + 1
+    top = sorted(freq.items(), key=lambda kv: -kv[1])[:24]
+    top_set = {m for m, _ in top}
+    noeuds = [{"id": f"t:{t}", "type": "tiroir", "nom": t, "poids": n}
+              for t, n in tiroirs.items()]
+    noeuds += [{"id": f"m:{m}", "type": "mot", "nom": m, "poids": n}
+               for m, n in top]
+    liens = []
+    for (a, b), n in co.items():
+        if a in top_set and b in top_set and n >= 2:
+            liens.append({"source": f"m:{a}", "cible": f"m:{b}", "poids": n})
+    for t, mots in tiroir_mots.items():
+        for m in mots & top_set:
+            liens.append({"source": f"t:{t}", "cible": f"m:{m}", "poids": 1})
+    return {"noeuds": noeuds, "liens": liens,
+            "total": sum(tiroirs.values())}
+
+
 @app.on_event("startup")
 async def startup() -> None:
     n = POOL.load()
     outils = load_tools()
     log.info("MELANCHON pret — http://localhost:8000 — %d cle(s), outils : %s",
              n, {k: v["charge"] for k, v in outils.items()})
+    asyncio.create_task(_arsenal_auto())

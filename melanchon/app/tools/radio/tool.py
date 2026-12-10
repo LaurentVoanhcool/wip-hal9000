@@ -4,9 +4,14 @@ import json
 def register(ctx):
     async def run(corps: dict):
         sujet = str(corps.get("sujet", "")).strip()
-        tours = min(4, int(corps.get("tours", 2)))
+        try:
+            tours = min(4, max(1, int(corps.get("tours") or 2)))
+        except (TypeError, ValueError):
+            tours = 2
         if not sujet:
-            return {"erreur": "donne un sujet"}
+            return {"erreur": "donne un sujet",
+                    "exemple": {"sujet": "l IA et l avenir de l humanite",
+                                "tours": 2}}
         emission = []
         dialogue = "Sujet d emission : " + sujet
         for i in range(tours):
