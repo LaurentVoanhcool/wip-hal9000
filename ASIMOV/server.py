@@ -527,7 +527,7 @@ async def brain_status():
 @app.get("/api/brain/tasks")
 async def brain_tasks_ep():
     return {"tasks": brain.list_tasks(),
-            "tools": {k: v[0] for k, v in brain.BRAIN_TOOLS.items()}}
+            "tools": {k: v[0] for k, v in brain.all_tools().items()}}
 
 
 @app.post("/api/brain/task")
@@ -548,6 +548,96 @@ async def brain_audit():
 
 
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# Forge (repo -> outil), Google News RSS, Coach, Graphiques
+# ---------------------------------------------------------------------------
+
+@app.get("/api/forge")
+async def forge_list():
+    import forge
+    return {"tools": forge.list_tools(), "outputs": forge.list_outputs(20)}
+
+
+@app.post("/api/forge")
+async def forge_create(req: dict):
+    import forge
+    url = str((req or {}).get("url", ""))
+    if "github.com" not in url:
+        return JSONResponse({"error": "URL GitHub attendue"}, status_code=400)
+    asyncio.create_task(_forge_bg(url, str((req or {}).get("note", ""))))
+    return {"started": url}
+
+
+async def _forge_bg(url: str, note: str):
+    import forge
+    r = await forge.forge_tool(url, note)
+    brain.journal("forge", f"{url.split('/')[-1]} → {str(r)[:140]}")
+
+
+@app.get("/api/news")
+async def news_ep(query: str = "intelligence artificielle"):
+    import news as news_mod
+    try:
+        items = await asyncio.to_thread(news_mod.fetch_news, query, 10)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=502)
+    return {"items": items, "query": query}
+
+
+@app.get("/api/coach")
+async def coach_status():
+    import coach
+    return coach.status()
+
+
+@app.post("/api/coach")
+async def coach_chat_ep(req: dict):
+    import coach
+    text = str((req or {}).get("text", ""))[:2000]
+    if not text.strip():
+        return JSONResponse({"error": "texte vide"}, status_code=400)
+    reply = await coach.coach_chat(text)
+    return {"reply": reply}
+
+
+@app.post("/api/coach/pass")
+async def coach_pass_ep():
+    import coach
+    asyncio.create_task(_coach_bg())
+    return {"started": True}
+
+
+async def _coach_bg():
+    import coach
+    try:
+        r = await coach.coach_pass()
+        brain.journal("coach", str(r)[:140])
+    except Exception as exc:
+        brain.journal("coach", f"échec : {exc}")
+
+
+@app.get("/api/chart")
+async def chart_history():
+    import charts
+    return {"charts": charts.history()}
+
+
+@app.post("/api/chart")
+async def chart_create_ep():
+    import charts
+    asyncio.create_task(_chart_bg())
+    return {"started": True}
+
+
+async def _chart_bg():
+    import charts
+    try:
+        r = await charts.chart_spec()
+        brain.journal("graphique", str(r)[:140])
+    except Exception as exc:
+        brain.journal("graphique", f"échec : {exc}")
+
+
 # Codex (moteur g.od porté de Agn-s-g.od-motor) et Arsenal (dépôts transformés)
 # ---------------------------------------------------------------------------
 
