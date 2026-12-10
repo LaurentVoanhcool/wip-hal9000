@@ -74,7 +74,7 @@ echo        OK : fastapi, uvicorn, httpx, edge-tts, python-multipart.
 REM ------------------------------------------------------------
 REM  ETAPE 3 - Telechargement du noyau + des plugins
 REM ------------------------------------------------------------
-echo [3/6] Telechargement de VOANH (noyau + 12 plugins)...
+echo [3/6] Telechargement de VOANH : noyau + 12 plugins...
 if not exist "voanh" mkdir "voanh"
 if not exist "voanh\plugins" mkdir "voanh\plugins"
 for %%D in (actualites archive charts coach codex documents forge galerie isac naissance radio sources) do (
@@ -97,7 +97,7 @@ for %%F in (!FILES!) do (
     )
     set /a N+=1
 )
-endlocal & echo        OK : 26 fichiers telecharges (noyau + 12 plugins).
+endlocal & echo        OK : 26 fichiers telecharges - noyau + 12 plugins.
 
 REM ------------------------------------------------------------
 REM  ETAPE 4 - Cles API Agnes
@@ -115,7 +115,8 @@ if exist "voanh\api_keys.txt" (
     echo        Cles recuperees de ton installation JARVIX.
 ) else (
     type nul > "voanh\api_keys.txt"
-    echo        Aucune cle trouvee : tu pourras les coller dans la page web (bouton gears).
+    echo        Aucune cle trouvee : tu pourras les coller dans la page web,
+    echo        bouton engrenage en haut a droite.
 )
 endlocal
 
