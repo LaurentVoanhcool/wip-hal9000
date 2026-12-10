@@ -130,26 +130,65 @@ async function sendFile(file) {
   loadDeco();
 }
 
+let micRecorder = null;
+let micTimeout = null;
+
 async function sendVoice() {
-  const rec = new MediaRecorder(await navigator.mediaDevices.getUserMedia(
-    { audio: true }));
+  if (!window.isSecureContext) {
+    alert("Le micro exige une origine sécurisée.\nOuvre le chat via " +
+          "http://127.0.0.1:8000 (pas une IP locale type 192.168.x.x).");
+    return;
+  }
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    alert("Micro non disponible dans ce navigateur.\n" +
+          "Utilise Chrome, Edge ou Firefox récent, via http://127.0.0.1:8000.");
+    return;
+  }
+  if (micRecorder && micRecorder.state === "recording") {
+    micRecorder.stop();
+    return;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    alert("Micro refusé ou introuvable : " + err.name + "\n\n" +
+          "1. Autorise le micro pour ce site (icône cadenas/barre d'adresse)\n" +
+          "2. Vérifie le micro par défaut dans les réglages Windows\n" +
+          "3. Recharge la page (F5)");
+    return;
+  }
   const chunks = [];
-  rec.ondataavailable = (e) => chunks.push(e.data);
-  rec.start();
-  $("btn-mic").classList.add("btn-danger");
-  rec.onstop = async () => {
+  micRecorder = new MediaRecorder(stream);
+  micRecorder.ondataavailable = (e) => chunks.push(e.data);
+  micRecorder.onstop = async () => {
+    stream.getTracks().forEach((t) => t.stop());
+    clearTimeout(micTimeout);
     $("btn-mic").classList.remove("btn-danger");
+    $("btn-mic").textContent = "🎙";
+    if (!chunks.length) return;
     const fd = new FormData();
     fd.append("audio", new Blob(chunks, { type: "audio/webm" }));
     const r = await fetch("/api/chat/voice", { method: "POST", body: fd });
+    if (!r.ok) {
+      addMsg("assistant", "Micro : je n'ai pas réussi à transcrire " +
+            "(parle plus fort, plus près, ou vérifie que Whisper est " +
+            "téléchargé — relance le .bat). ");
+      return;
+    }
     const data = await r.json();
     if (data.transcript) {
       addMsg("user", `🎙 ${data.transcript}`);
       addMsg("assistant", data.reply || "…");
       loadDeco();
+    } else {
+      addMsg("assistant", data.error || "Voix inaudible — réessaie.");
     }
   };
-  setTimeout(() => rec.stop(), 6000);
+  micRecorder.start();
+  $("btn-mic").classList.add("btn-danger");
+  $("btn-mic").textContent = "⏹";
+  micTimeout = setTimeout(() => micRecorder && micRecorder.stop(), 30000);
 }
 
 /* ============================ AUDIO SUR DEMANDE + RADIO D'ATTENTE ============================ */
