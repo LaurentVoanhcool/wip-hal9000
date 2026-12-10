@@ -183,6 +183,10 @@ audio{width:100%;margin-top:6px;height:36px}
       <button id="b_adtest">Tester toutes les cles</button>
     </div>
     <div id="ad_res" class="mut"></div>
+    <h3 style="margin-top:16px">Conscience de code</h3>
+    <div class="mut">Ce que l IA sait reellement d elle-meme, lu en direct sur le disque a chaque instant : ses fichiers, ses routes, ses outils, sa memoire, ses cles, ses versions. Elle cite ce bloc dans chaque reponse au lieu d inventer.</div>
+    <div class="ligne"><button id="b_adconsc">Lire ma conscience</button></div>
+    <pre id="ad_consc" class="mut" style="white-space:pre-wrap;max-height:320px;overflow:auto;display:none"></pre>
   </div>
 </div>
 </div>
@@ -641,6 +645,26 @@ $("b_adtest").onclick = async ()=>{
     const r = await api("/api/keys/test", {});
     $("ad_res").innerHTML = "<span class='ok'>" + r.vivantes + " / " + r.total + " vivantes</span> (testees : " + r.testees + ")";
   }catch(e){ $("ad_res").textContent = e.message; }
+};
+$("b_adconsc").onclick = async ()=>{
+  const pre = $("ad_consc");
+  if(pre.style.display !== "none"){ pre.style.display = "none"; return; }
+  pre.style.display = "block";
+  pre.textContent = "lecture de mon corps...";
+  try{
+    const c = (await api("/api/conscience")).conscience;
+    const f = (c.corps&&c.corps.fichiers||[]).map(x=>"  " + x.chemin + " (" + x.lignes + " lignes)").join("\n");
+    const rt = (c.routes_api||[]).join("\n  ");
+    const ou = Object.entries(c.outils_charges||{}).map(([k,v])=>"  " + k + " -> " + v.join(", ")).join("\n");
+    pre.textContent = "CORPS : " + (c.corps&&c.corps.total_lignes||0) + " lignes au total\n" + f
+      + "\n\nROUTES API :\n  " + rt
+      + "\n\nOUTILS CHARGES :\n" + (ou || "  (aucun)")
+      + "\n\nCHAINES DE PENSEE : " + (c.chaines_de_pensee||[]).join(", ")
+      + "\nMEMOIRE : " + JSON.stringify(c.memoire&&c.memoire.tiroirs||{})
+      + "\nCLES AGNES : " + JSON.stringify(c.cles_agnes||{})
+      + "\nVERSIONS DE SON CODE : " + c.versions_de_son_code
+      + "\nARSENAL CLONE : " + (c.arsenal_clones||[]).join(", ");
+  }catch(e){ pre.textContent = "erreur : " + e.message; }
 };
 
 boot();

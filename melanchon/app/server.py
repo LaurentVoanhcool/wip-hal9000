@@ -323,6 +323,81 @@ PROFIL_CHAMPS = {
 }
 
 
+# ---------------------------------------------------------------------------
+# Conscience de code — l IA lit son PROPRE corps en direct sur le disque.
+# Rien n est invente : fichiers reels, routes reelles, outils charges,
+# memoire reelle, cles vivantes, versions de son code, arsenal clone.
+# Injectee dans TOUS les blocs : chat, creation d outil, amelioration de
+# code, persona dedie, LLM interne des outils.
+# ---------------------------------------------------------------------------
+
+def conscience() -> dict:
+    fichiers = []
+    for p in sorted(CODE_DIR.rglob("*")):
+        if len(fichiers) > 80:
+            break
+        if not p.is_file() or p.name == "api_keys.txt":
+            continue
+        if p.suffix.lower() not in CODE_EXT:
+            continue
+        rel = p.relative_to(CODE_DIR)
+        if any(part in CODE_SKIP for part in rel.parts):
+            continue
+        try:
+            lignes = len(p.read_text(encoding="utf-8",
+                                     errors="replace").splitlines())
+        except Exception:
+            continue
+        fichiers.append({"chemin": str(rel), "lignes": lignes})
+    routes = sorted({f"{m} {r.path}" for r in app.routes
+                     if hasattr(r, "methods") for m in r.methods})
+    outils_disque = {}
+    if TOOLS_DIR.exists():
+        for d in sorted(TOOLS_DIR.iterdir()):
+            if d.is_dir():
+                outils_disque[d.name] = [f.name for f in sorted(d.iterdir())
+                                         if f.is_file()]
+    cfg = config_get()
+    arsenal_dir = BASE / "arsenal"
+    clones = ([d.name for d in sorted(arsenal_dir.iterdir())
+               if d.is_dir()] if arsenal_dir.exists() else [])
+    return {
+        "identite": "MELANCHON — IA personnelle auto-programmable. Ce bloc "
+                    "est TON corps reel, lu en direct sur le disque a chaque "
+                    "tour de parole. Ne l invente jamais : cite-le tel quel.",
+        "corps": {"racine": str(CODE_DIR), "fichiers": fichiers,
+                  "total_lignes": sum(f["lignes"] for f in fichiers)},
+        "routes_api": routes,
+        "outils_charges": {pid: sorted(v["routes"].keys())
+                           for pid, v in _loaded.items()},
+        "outils_sur_disque": outils_disque,
+        "chaines_de_pensee": sorted(CHAINS.keys()),
+        "memoire": memoire_stats(),
+        "cles_agnes": {"actives": POOL.count(), "rpm_reel": POOL.rpm_reel()},
+        "versions_de_son_code": len(list(VERSIONS_DIR.glob("*"))),
+        "arsenal_clones": clones,
+        "se_modifier": "POST /api/code/improve {chemin, consigne} : l IA "
+                       "recrit le fichier, version + backup automatiques, "
+                       "activable dans l onglet Code. POST /api/code/read "
+                       "{chemin} pour lire un fichier.",
+        "regle_absolue": "toute ecriture de fichier : encoding='utf-8' "
+                         "explicite, jamais d encodage implicite",
+    }
+
+
+def conscience_texte(max_chars: int = 2600) -> str:
+    try:
+        c = conscience()
+    except Exception as exc:
+        return f"(conscience indisponible : {type(exc).__name__})"
+    t = json.dumps(c, ensure_ascii=False, indent=1)
+    if len(t) > max_chars:
+        c["corps"]["fichiers"] = c["corps"]["fichiers"][:30]
+        c["routes_api"] = c["routes_api"][:45]
+        t = json.dumps(c, ensure_ascii=False, indent=1)
+    return t[:max_chars]
+
+
 def profil_get() -> dict:
     return jload(PROFIL_FILE, {c: "" for c in PROFIL_CHAMPS})
 
@@ -640,6 +715,14 @@ def _validate_tool(code: str) -> tuple[bool, str]:
                 return False, f"import interdit : {node.module}"
     if "def register(" not in code:
         return False, "fonction register(ctx) absente"
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            a = getattr(node, "args", None)
+            noms = [x.arg for x in getattr(a, "args", [])] if a else []
+            if "corps" in noms and not isinstance(node, ast.AsyncFunctionDef):
+                return False, (f"la fonction {node.name} recoit 'corps' mais "
+                               "n est pas async def — une route DOIT etre "
+                               "async def et renvoyer un dict")
     return True, ""
 
 
@@ -647,10 +730,20 @@ class ToolCtx:
     def profil(self) -> dict:
         return profil_get()
 
+    def conscience(self) -> str:
+        return conscience_texte(1200)
+
     def config(self) -> dict:
         return config_get()
 
     async def llm(self, messages, temperature=None):
+        messages = [dict(m) for m in messages]
+        if messages and messages[0].get("role") == "system":
+            messages[0]["content"] = (str(messages[0]["content"]) + "\n\n"
+                "(Tu es un outil de MELANCHON, IA auto-programmable qui connait "
+                "son code : FastAPI + outils dans tools/<id>/ + memoire SQLite "
+                "+ pool de cles Agnes. Regle absolue : encoding='utf-8' "
+                "explicite partout.)")
         rep, _model = await llm(messages, temperature)
         return rep
 
@@ -708,7 +801,7 @@ def load_tools() -> dict:
 
 TOOLS_CREATE_PROMPT = """Tu generes un outil MELANCHON. Reponds UNIQUEMENT avec :
 ```json
-{"id": "mon_id", "nom": "...", "emoji": "🧩", "description": "...", "route": "run"}
+{"id": "un_id_unique_snake_case_jamais_mon_id", "nom": "...", "emoji": "🧩", "description": "...", "route": "run", "test": {"param": "valeur de test realiste"}}
 ```
 puis
 ```python
@@ -723,6 +816,11 @@ def register(ctx):
     return {"run": run}
 ```
 CONTRAT EXACT (ne jamais en devier) :
+- id : un nom snake_case UNIQUE et significatif (jamais "mon_id").
+- La fonction de route DOIT etre `async def run(corps: dict)` — jamais
+  `def run(...)`. Elle renvoie TOUJOURS un dict.
+- Le manifest contient TOUJOURS un champ "test" : un payload realiste
+  pour tester l outil tout de suite apres sa creation.
 - `await ctx.llm([{...messages...}])` RENVOIE UNE STRING : le texte de la
   reponse directement. Ecrire `texte = await ctx.llm([...])` et utiliser
   `texte` tel quel. JAMAIS `reponse[0]["content"]` ni `reponse["..."]`.
@@ -730,6 +828,9 @@ CONTRAT EXACT (ne jamais en devier) :
   Authorization: Bearer <cle>), base : https://apihub.agnes-ai.com/v1.
 - `ctx.profil()` renvoie un dict du profil utilisateur.
 - `ctx.memoire_add(texte, "tiroir")` archive dans la memoire.
+- `ctx.memoire_add` est SYNCHRONE : appelle-le SANS await. Seuls
+  `await ctx.llm(...)` et `await ctx.next_key()` s utilisent avec await.
+  `await` sur une fonction synchrone plante (await None).
 - La fonction route est `async`, recoit le corps JSON du POST et renvoie
   TOUJOURS un dict (mets "erreur": "..." si parametre manquant).
 Imports autorises UNIQUEMENT : json, re, asyncio, httpx, base64, math,
@@ -742,7 +843,7 @@ Interdits : os, sys, subprocess, socket, pathlib, requests, urllib."""
 # ---------------------------------------------------------------------------
 
 CODE_SKIP = {"data", "tts", "images", "venv", "arsenal", "__pycache__",
-             "tools", ".git"}
+             ".git"}
 CODE_EXT = {".py", ".html", ".json", ".css", ".js", ".bat", ".md", ".txt"}
 
 
@@ -883,6 +984,11 @@ async def home() -> FileResponse:
     return FileResponse(BASE / "index.html")
 
 
+@app.get("/api/conscience")
+async def conscience_route() -> dict:
+    return {"conscience": conscience()}
+
+
 @app.get("/api/health")
 async def health() -> dict:
     return {"ok": True, "keys": POOL.count(), "noyau": "melanchon",
@@ -950,7 +1056,8 @@ async def setup_generate() -> dict:
     prompt = (
         f"Profil utilisateur :\n{profil_systeme()}\n\n"
         f"Capacites Agnes : {caps_txt}.\n\n"
-        "Cree le persona IA PARFAIT pour cet utilisateur. Reponds UNIQUEMENT "
+        "Ton corps actuel (conscience de code) : " + conscience_texte(900)
+        + "\n\nCree le persona IA PARFAIT pour cet utilisateur. Reponds UNIQUEMENT "
         "avec un JSON valide (aucun texte autour) :\n"
         '{"nom": "...", "emoji": "un seul emoji", "voix": "femme ou homme", '
         '"systeme": "system prompt en francais, 120 mots max, taille sur '
@@ -1000,6 +1107,9 @@ async def chat(body: ChatIn) -> dict:
     systeme += ("\n\nTES CAPACITES REELLES (Agnes gratuit) : "
                 + ", ".join(f"{k}={v['etat']}" for k, v in caps.items())
                 + ". Tes outils actifs repondent sur /api/tools/<id>/<route>.")
+    systeme += ("\n\nTA CONSCIENCE DE CODE — ceci est ton corps reel, lu en "
+                "direct sur le disque. Connais-le, cite-le, ne l invente "
+                "jamais :\n" + conscience_texte())
     fn = CHAINS.get(body.chain, chaine_direct)
     try:
         rep, steps = await fn(systeme, body.message, body.history)
@@ -1217,6 +1327,10 @@ async def tools_call(pid: str, route: str, corps: dict = None) -> JSONResponse:
     fn = info["routes"].get(route) or info["routes"].get(route.upper())
     if not fn:
         raise HTTPException(404, f"route {route} inconnue")
+    if not asyncio.iscoroutinefunction(fn):
+        raise HTTPException(400,
+            "la route n est pas async def — corrige le code de l outil "
+            "dans l onglet Code")
     try:
         res = await fn(corps or {})
     except Exception as exc:
@@ -1229,7 +1343,9 @@ async def tools_create(body: ToolCreateIn) -> dict:
     prof = profil_get()
     prompt = (TOOLS_CREATE_PROMPT + f"\n\nNom voulu : {body.nom}\n"
               f"But : {body.but}\nProfil utilisateur : "
-              f"{json.dumps(prof, ensure_ascii=False)[:600]}")
+              f"{json.dumps(prof, ensure_ascii=False)[:600]}\n\n"
+              "Ton corps actuel (conscience de code, lu en direct) :\n"
+              + conscience_texte(1500))
     raw, _model = await llm([{"role": "user", "content": prompt}],
                             temperature=0.4, max_tokens=4000)
     jm = re.search(r"```json\s*(\{.*?\})\s*```", raw, re.S)
@@ -1250,7 +1366,8 @@ async def tools_create(body: ToolCreateIn) -> dict:
                             "emoji": man.get("emoji", "🧩"),
                             "description": man.get("description", body.but),
                             "version": "1.0",
-                            "route": man.get("route", "run")})
+                            "route": man.get("route", "run"),
+                            "test": man.get("test", {})})
     code = pm.group(1)
     ok, err = _validate_tool(code)
     for _ in range(2):
@@ -1281,20 +1398,59 @@ async def tools_create(body: ToolCreateIn) -> dict:
     if not ok2:
         return {"ok": False, "id": pid, "erreur": err2,
                 "note": "fichiers crees — corrige le code dans l onglet Code"}
-    fumee = {"ok": True, "id": pid, "manifest": man,
-             "auto_test": "non teste (payload de test absent du manifest)"}
-    try:
+    async def _fumee_async() -> tuple[str, str | None]:
         fn = _loaded[pid]["routes"].get(man.get("route", "run"))
-        if fn:
+        if not fn:
+            return "route introuvable", "route introuvable"
+        if not asyncio.iscoroutinefunction(fn):
+            return ("route non async — corrige le code dans l onglet Code",
+                    "route non async")
+        try:
             res = await fn(man.get("test", {}))
-            if isinstance(res, dict) and res.get("erreur"):
-                fumee["auto_test"] = f"repond avec erreur : {res['erreur']}"
-            elif isinstance(res, dict):
-                fumee["auto_test"] = "repond correctement au payload de test"
-            else:
-                fumee["auto_test"] = "reponse non dict"
-    except Exception as exc:
-        fumee["auto_test"] = f"plante : {type(exc).__name__}: {exc}"
+        except Exception as exc:
+            return f"plante : {type(exc).__name__}: {exc}", \
+                f"{type(exc).__name__}: {exc}"
+        if isinstance(res, dict) and res.get("erreur"):
+            return f"repond avec erreur : {res['erreur']}", str(res["erreur"])
+        if isinstance(res, dict):
+            return "repond correctement au payload de test", None
+        return "reponse non dict", "reponse non dict"
+
+    verdict, err_runtime = await _fumee_async()
+    for _ in range(2):
+        if err_runtime is None:
+            break
+        rep, _m = await llm([
+            {"role": "system",
+             "content": TOOLS_CREATE_PROMPT + "\n\nCette fois, corrige le "
+                        "code donne. Renvoie UNIQUEMENT le bloc python "
+                        "corrige, complet."},
+            {"role": "user",
+             "content": f"Ce code Python passe la validation mais plante a "
+                        f"l execution : {err_runtime}\n\n```python\n"
+                        f"{code[:8000]}\n```\n\nRenvoie le fichier complet "
+                        "corrige, en un seul bloc ```python."}],
+            temperature=0.2, max_tokens=4000)
+        m2 = re.search(r"```(?:python|py)\s*(.*?)```", rep, re.S)
+        if not m2:
+            break
+        code = m2.group(1)
+        ok3, err3 = _validate_tool(code)
+        if not ok3:
+            err_runtime = f"validation : {err3}"
+            continue
+        tsave(d / "tool.py", code)
+        _loaded.pop(pid, None)
+        ok2, err2 = _register_tool(pid)
+        if not ok2:
+            err_runtime = f"rechargement : {err2}"
+            continue
+        verdict, err_runtime = await _fumee_async()
+    fumee = {"ok": err_runtime is None, "id": pid, "manifest": man,
+             "auto_test": verdict}
+    if err_runtime is not None:
+        fumee["note"] = ("l IA a essaye 2 reparations automatiques sans "
+                         "succes — corrige le code dans l onglet Code")
     return fumee
 
 
@@ -1353,13 +1509,13 @@ async def code_improve(body: CodeImproveIn) -> dict:
     ext = p.suffix.lower().strip(".")
     lang = {"py": "Python", "html": "HTML", "js": "JavaScript",
             "css": "CSS"}.get(ext, ext)
-    sysmsg = ("Tu es l IA MELANCHON qui ameliore son propre code source. Tu "
-              "connais toute ton architecture : FastAPI, outils plugins dans "
-              "tools/<id>/, memoire SQLite, pool de cles Agnes, index.html "
-              "vanilla JS theme vert. Regle absolue de ce projet : toute "
-              "ecriture de fichier doit avoir encoding='utf-8' explicite. "
-              "Renvoie UNIQUEMENT le fichier complet modifie, sans texte "
-              "autour, sans bloc markdown, sans tronquer.")
+    sysmsg = ("Tu es l IA MELANCHON qui ameliore son propre code source. "
+              "Regle absolue de ce projet : toute ecriture de fichier doit "
+              "avoir encoding='utf-8' explicite. Renvoie UNIQUEMENT le "
+              "fichier complet modifie, sans texte autour, sans bloc "
+              "markdown, sans tronquer.\n\nTon corps actuel (conscience de "
+              "code, lu en direct sur le disque) :\n"
+              + conscience_texte(2200))
     consigne = body.consigne.strip() or (
         "Ameliore ce fichier : robustesse, garde-fous, clarte, sans changer "
         "son role ni retirer de fonctionnalite.")
