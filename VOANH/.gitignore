@@ -1,0 +1,7 @@
+VOANH/
+api_keys.txt
+data/
+tts/
+images/
+__pycache__/
+*.pyc

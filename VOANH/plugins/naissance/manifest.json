@@ -1,0 +1,8 @@
+{
+  "id": "naissance",
+  "nom": "Naissance",
+  "emoji": "🎬",
+  "version": "1.0",
+  "route": "/api/naissance/etat",
+  "description": "Séquence de naissance : 5 questions, monologue final dicté par l'IA avec voix, bouton Passer toujours disponible. Rien n'est bloquant."
+}

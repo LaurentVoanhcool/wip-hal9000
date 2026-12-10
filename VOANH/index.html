@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOANH — IA modulaire</title>
+<style>
+  :root { --bg:#0b0f0c; --panel:#111813; --line:#1f2b22; --txt:#d9ead9;
+          --dim:#7d9480; --acc:#3ddc84; --acc2:#1f6f43; --bad:#e05555; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt);
+         font:15px/1.5 "Segoe UI",system-ui,sans-serif; height:100vh;
+         display:flex; flex-direction:column; overflow:hidden; }
+  header { display:flex; gap:6px; align-items:center; padding:8px 14px;
+           border-bottom:1px solid var(--line); background:var(--panel);
+           flex-wrap:wrap; }
+  header h1 { font-size:15px; margin:0 10px 0 0; letter-spacing:.25em;
+              color:var(--acc); }
+  .tab { background:transparent; border:1px solid transparent;
+         color:var(--dim); padding:6px 10px; border-radius:8px;
+         font-size:13px; cursor:pointer; }
+  .tab.on { color:var(--acc); border-color:var(--acc2); background:#0e1510; }
+  header .right { margin-left:auto; display:flex; gap:6px; align-items:center; }
+  select, button, input, textarea { background:#0e1510; color:var(--txt);
+         border:1px solid var(--line); border-radius:8px;
+         padding:7px 10px; font-size:14px; }
+  button { cursor:pointer; }
+  button:hover { border-color:var(--acc2); }
+  button.pri { background:var(--acc2); color:#eafff2; border-color:var(--acc2); }
+  button.mini { font-size:12px; padding:4px 8px; }
+  main { flex:1; overflow-y:auto; padding:16px; }
+  .pane { display:none; max-width:900px; margin:0 auto; }
+  .pane.on { display:block; }
+  label.tog { display:flex; gap:6px; align-items:center; color:var(--dim);
+              font-size:13px; cursor:pointer; user-select:none; }
+  #err { color:var(--bad); font-size:13px; padding:4px 16px; min-height:20px; }
+  /* chat */
+  #chat { display:flex; flex-direction:column; gap:14px; }
+  .msg { max-width:78%; padding:10px 14px; border-radius:14px;
+         white-space:pre-wrap; word-wrap:break-word; }
+  .user { align-self:flex-end; background:var(--acc2); color:#eafff2;
+          border-bottom-right-radius:4px; }
+  .bot  { align-self:flex-start; background:var(--panel);
+          border:1px solid var(--line); border-bottom-left-radius:4px; }
+  details.trace { font-size:12px; color:var(--dim); margin-top:6px;
+           border-top:1px dashed var(--line); padding-top:4px; }
+  .chatfoot { display:flex; gap:8px; padding:10px 14px;
+           border-top:1px solid var(--line); background:var(--panel); }
+  #inp { flex:1; resize:none; height:46px; }
+  #mic.rec { border-color:var(--bad); color:var(--bad); }
+  /* generic */
+  .card { background:var(--panel); border:1px solid var(--line);
+          border-radius:12px; padding:14px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center;
+         margin-bottom:8px; }
+  .dim { color:var(--dim); font-size:13px; }
+  h2 { font-size:16px; color:var(--acc); margin:4px 0 12px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:10px;
+          font-size:12px; border:1px solid var(--line); color:var(--dim); }
+  .pill.on { color:var(--acc); border-color:var(--acc2); }
+  .pill.bad { color:var(--bad); border-color:var(--bad); }
+  pre.json { background:#0a100c; border:1px solid var(--line); padding:10px;
+             border-radius:8px; font-size:12px; overflow:auto;
+             max-height:320px; white-space:pre-wrap; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { border-bottom:1px solid var(--line); padding:6px 8px;
+           text-align:left; vertical-align:top; }
+  th { color:var(--dim); font-weight:normal; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.75); display:flex;
+           align-items:center; justify-content:center; z-index:60; }
+  .hidden { display:none !important; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr));
+           gap:10px; }
+  .pcard { background:var(--panel); border:1px solid var(--line);
+           border-radius:12px; padding:12px; display:flex;
+           flex-direction:column; gap:6px; }
+  .pcard b { font-size:14px; }
+  .pcard .desc { color:var(--dim); font-size:12px; flex:1; }
+  .switch { display:flex; align-items:center; gap:8px; font-size:13px; }
+  /* naissance */
+  #nais .card { max-width:560px; margin:8vh auto; text-align:center; }
+  #nais .seg { font-size:17px; line-height:1.7; padding:10px 0; }
+  #nais input { width:100%; margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>VOANH</h1>
+  <button class="tab on" data-tab="chat">Chat</button>
+  <button class="tab" data-tab="memoire">Mémoire</button>
+  <button class="tab" data-tab="agent">Agent</button>
+  <button class="tab" data-tab="plugins">Plugins</button>
+  <button class="tab" data-tab="avatars">Avatars</button>
+  <button class="tab" data-tab="admin">Admin</button>
+  <div class="right">
+    <span id="etat" class="dim"></span>
+    <button id="btn-nais" class="hidden" title="Plugin naissance">🎬 Naissance</button>
+    <button id="cfg" title="Clés API">⚙</button>
+  </div>
+</header>
+<div id="err"></div>
+
+<main>
+<!-- ================= CHAT ================= -->
+<section class="pane on" id="pane-chat">
+  <div class="row">
+    <select id="persona" title="Avatar IA"></select>
+    <label class="tog"><input type="checkbox" id="voice" checked> voix</label>
+    <label class="tog" title="Brouillon, contrôle, réponse finale">
+      <input type="checkbox" id="reflect"> réflexion</label>
+    <span id="avatar" class="dim"></span>
+  </div>
+  <div id="chat">
+    <div class="msg bot">Je suis VOANH — le noyau. Choisis un avatar,
+      écris ou parle, et installe les plugins un à un dans l'onglet Plugins.</div>
+  </div>
+</section>
+
+<!-- ================= MEMOIRE ================= -->
+<section class="pane" id="pane-memoire">
+  <h2>Mémoire</h2>
+  <div class="card">
+    <div class="row">
+      <input id="mem-q" placeholder="Rechercher (sans accents)…" style="flex:1">
+      <button id="mem-search" class="pri">Chercher</button>
+      <select id="mem-tiroir"><option value="">— tous les tiroirs —</option></select>
+    </div>
+    <table><tbody id="mem-list"></tbody></table>
+  </div>
+  <div class="card">
+    <b>Ajouter un souvenir</b>
+    <div class="row">
+      <input id="mem-n-tiroir" value="notes" style="width:130px" title="tiroir">
+      <input id="mem-n-sujet" placeholder="sujet (facultatif)" style="flex:1">
+    </div>
+    <div class="row">
+      <textarea id="mem-n-contenu" placeholder="contenu…" style="flex:1;min-height:60px"></textarea>
+    </div>
+    <button id="mem-add" class="pri">Enregistrer</button>
+  </div>
+</section>
+
+<!-- ================= AGENT ================= -->
+<section class="pane" id="pane-agent">
+  <h2>Agent maître</h2>
+  <div class="card">
+    <div class="row">
+      <input id="ag-obj" placeholder="Objectif… (ex : prépare ma semaine)"
+             style="flex:1">
+      <button id="ag-run" class="pri">Lancer l'agent</button>
+    </div>
+    <div id="ag-out" class="dim">L'agent planifie (3 à 5 étapes), exécute,
+      puis synthétise. Chaque run est archivé dans la mémoire.</div>
+  </div>
+  <div class="card">
+    <b>Historique</b>
+    <table><tbody id="ag-hist"></tbody></table>
+  </div>
+</section>
+
+<!-- ================= PLUGINS ================= -->
+<section class="pane" id="pane-plugins">
+  <h2>Plugins</h2>
+  <div class="dim" style="margin-bottom:10px">Active un plugin, teste-le.
+    Désactive si tu ne l'aimes pas — aucun redémarrage nécessaire.</div>
+  <div class="cards" id="pl-list"></div>
+  <div class="card" style="margin-top:14px">
+    <b>Créer un plugin avec l'IA</b>
+    <div class="row"><input id="pl-nom" placeholder="Nom du plugin"
+           style="flex:1"></div>
+    <div class="row"><textarea id="pl-desc" placeholder="Ce qu'il doit faire…"
+           style="flex:1;min-height:60px"></textarea></div>
+    <button id="pl-create" class="pri">Créer avec l'IA</button>
+    <span id="pl-create-err" class="dim"></span>
+  </div>
+  <div class="card hidden" id="pl-test">
+    <b>Résultat du test <span id="pl-test-id" class="dim"></span></b>
+    <button class="mini" id="pl-test-close" style="float:right">fermer</button>
+    <div id="pl-test-out"><pre class="json">…</pre></div>
+  </div>
+</section>
+
+<!-- ================= AVATARS ================= -->
+<section class="pane" id="pane-avatars">
+  <h2>Avatars</h2>
+  <div class="card">
+    <div class="row">
+      <select id="av-sel" style="flex:1"></select>
+      <button id="av-new" class="mini">+ nouveau</button>
+    </div>
+    <div class="row">
+      <input id="av-id" placeholder="id (a-z)" style="width:150px"
+             title="identifiant technique">
+      <input id="av-nom" placeholder="nom affiché" style="flex:1">
+      <input id="av-emoji" placeholder="emoji" style="width:70px">
+      <select id="av-voix">
+        <option value="fr-FR-DeniseNeural">Denise (femme)</option>
+        <option value="fr-FR-HenriNeural">Henri (homme)</option>
+      </select>
+    </div>
+    <div class="row">
+      <textarea id="av-sys" placeholder="prompt système de l'avatar…"
+                style="flex:1;min-height:120px"></textarea>
+    </div>
+    <div class="row">
+      <button id="av-save" class="pri">Enregistrer</button>
+      <button id="av-del">Supprimer</button>
+      <button id="av-opti" title="L'IA connaît les limites Agnes et réécrit le prompt">
+        ✨ Optimiser avec l'IA</button>
+      <span id="av-err" class="dim"></span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ADMIN ================= -->
+<section class="pane" id="pane-admin">
+  <h2>Administration</h2>
+  <div class="card">
+    <b>Réglages du noyau</b>
+    <div class="row" style="margin-top:8px">
+      <label class="tog"><input type="checkbox" id="ad-voice"> voix activée</label>
+      <label class="tog"><input type="checkbox" id="ad-reflect"> réflexion par défaut</label>
+    </div>
+    <div class="row">
+      <span class="dim">pause entre 2 essais de clé (429) :</span>
+      <input id="ad-cool" type="number" min="1" max="120" step="1" style="width:80px"> s
+      <button id="ad-save" class="pri">Enregistrer</button>
+    </div>
+  </div>
+  <div class="card">
+    <b>Clés API Agnes</b>
+    <div class="row"><span id="ad-keys" class="dim"></span>
+      <button id="ad-open-keys" class="mini">Gérer les clés</button></div>
+    <div class="dim">Les clés restent dans api_keys.txt, sur ton PC uniquement.</div>
+  </div>
+  <div class="card">
+    <b>Serveur</b>
+    <pre class="json" id="ad-health"></pre>
+  </div>
+</section>
+</main>
+
+<div class="chatfoot" id="foot-chat">
+  <button id="mic" title="Parler">🎤</button>
+  <textarea id="inp" placeholder="Écris à VOANH… (Entrée pour envoyer)"></textarea>
+  <button id="send" class="pri">Envoyer</button>
+</div>
+
+<!-- clés -->
+<div id="keys" class="modal hidden">
+  <div class="card" style="width:min(480px,92vw)">
+    <h3 style="color:var(--acc);margin-top:0">⚙ Clés API Agnes</h3>
+    <p class="dim">Une clé par ligne. Elles restent sur ton PC
+      (api_keys.txt), rien n'est envoyé ailleurs.</p>
+    <textarea id="keys-txt" placeholder="AGNES-XXXX…&#10;AGNES-YYYY…"
+              style="min-height:110px;width:100%"></textarea>
+    <p id="keys-err" style="color:var(--bad)"></p>
+    <button id="keys-save" class="pri" style="width:100%">Enregistrer</button>
+    <button id="keys-close" style="width:100%;margin-top:6px">Fermer</button>
+  </div>
+</div>
+
+<!-- naissance (plugin) -->
+<div id="nais" class="modal hidden">
+  <div class="card" style="width:min(560px,92vw)">
+    <div id="nais-body" class="seg">…</div>
+    <div id="nais-q" class="hidden">
+      <div id="nais-question" class="seg"></div>
+      <input id="nais-rep" placeholder="Ta réponse…">
+      <button id="nais-send" class="pri" style="width:100%;margin-top:8px">Répondre</button>
+    </div>
+    <button id="nais-skip" style="width:100%;margin-top:8px">Passer ➜ entrer quand même</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+let personas = {}, history = [], speaking = false, plugins = [];
+
+/* ---------- onglets ---------- */
+document.querySelectorAll(".tab").forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll(".tab").forEach((x) => x.classList.remove("on"));
+    document.querySelectorAll(".pane").forEach((x) => x.classList.remove("on"));
+    b.classList.add("on");
+    $("pane-" + b.dataset.tab).classList.add("on");
+    $("foot-chat").style.display = b.dataset.tab === "chat" ? "flex" : "none";
+    if (b.dataset.tab === "memoire") memRefresh();
+    if (b.dataset.tab === "agent") agHist();
+    if (b.dataset.tab === "plugins") plRefresh();
+    if (b.dataset.tab === "avatars") avRefresh();
+    if (b.dataset.tab === "admin") adminRefresh();
+  };
+});
+
+/* ---------- chat ---------- */
+function fillPersonas() {
+  const sel = $("persona");
+  sel.innerHTML = Object.entries(personas)
+    .map(([k, v]) => `<option value="${esc(k)}">${esc(v.emoji)} ${esc(v.nom)}</option>`)
+    .join("");
+  showAvatar();
+}
+function showAvatar() {
+  const p = personas[$("persona").value];
+  $("avatar").textContent = p ? p.emoji + " " + p.nom + (p.agent ? " · agent" : "") : "";
+}
+function bubble(cls, text) {
+  const d = document.createElement("div");
+  d.className = "msg " + cls;
+  d.textContent = text;
+  $("chat").appendChild(d);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return d;
+}
+async function speak(text) {
+  if (!$("voice").checked || speaking) return;
+  const p = personas[$("persona").value];
+  try {
+    const r = await (await fetch("/api/tts", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: String(text).slice(0, 1200),
+                             voice: p ? p.voix : null }) })).json();
+    if (r.url) {
+      const a = new Audio(r.url);
+      speaking = true;
+      a.onended = () => { speaking = false; };
+      await a.play().catch(() => { speaking = false; });
+    }
+  } catch {}
+}
+async function send() {
+  const text = $("inp").value.trim();
+  if (!text) return;
+  $("inp").value = "";
+  $("err").textContent = "";
+  bubble("user", text);
+  const typing = bubble("bot", "…");
+  try {
+    const r = await (await fetch("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text, persona: $("persona").value,
+        history: history, reflect: $("reflect").checked }) })).json();
+    typing.textContent = r.reply || "(réponse vide)";
+    if (r.steps && r.steps.some((s) => s.texte)) {
+      const det = document.createElement("details");
+      det.className = "trace";
+      det.innerHTML = "<summary>◆ réflexion de l'agent</summary>" +
+        r.steps.map((s) => "<div><b>" + esc(s.etape) + "</b>" +
+          (s.texte ? " — " + esc(String(s.texte).slice(0, 300)) : "") +
+          "</div>").join("");
+      typing.appendChild(det);
+    }
+    history.push({ role: "user", content: text },
+                 { role: "assistant", content: r.reply || "" });
+    history = history.slice(-12);
+    await speak(r.reply);
+  } catch {
+    typing.textContent = "Erreur réseau — le serveur répond ?";
+  }
+}
+$("send").onclick = send;
+$("inp").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
+});
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+$("mic").onclick = () => {
+  if (!SR) { $("err").textContent =
+    "Micro indisponible dans ce navigateur — utilise Chrome ou le clavier."; return; }
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = "fr-FR"; rec.interimResults = false;
+  $("mic").classList.add("rec");
+  rec.onresult = (e) => { $("inp").value = e.results[0][0].transcript; send(); };
+  rec.onerror = (e) => { $("err").textContent = "Micro : " + e.error;
+    $("mic").classList.remove("rec"); rec = null; };
+  rec.onend = () => { $("mic").classList.remove("rec"); rec = null; };
+  rec.start();
+};
+
+/* ---------- mémoire ---------- */
+async function memRefresh() {
+  const t = await (await fetch("/api/memoire/tiroirs")).json();
+  const sel = $("mem-tiroir");
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">— tous les tiroirs —</option>' +
+    t.tiroirs.map((x) =>
+      `<option value="${esc(x.drawer)}">${esc(x.drawer)} (${x.n})</option>`).join("");
+  if (cur) sel.value = cur;
+  memList();
+}
+async function memList() {
+  const q = $("mem-q").value.trim(), tir = $("mem-tiroir").value;
+  const url = "/api/memoire?limit=50" + (q ? "&q=" + encodeURIComponent(q)
+                              : tir ? "&tiroir=" + encodeURIComponent(tir) : "");
+  const r = await (await fetch(url)).json();
+  $("mem-list").innerHTML = (r.memories || []).map((m) =>
+    `<tr><td style="white-space:nowrap;color:var(--dim)">${esc(m.drawer)}</td>` +
+    `<td>${esc(m.content).slice(0, 240)}` +
+    (m.topic ? ` <span class="pill">${esc(m.topic)}</span>` : "") + "</td>" +
+    `<td style="white-space:nowrap;color:var(--dim)">${esc(new Date(m.ts * 1000).toLocaleDateString("fr-FR"))}</td></tr>`
+  ).join("") || '<tr><td class="dim">mémoire vide — ajoute un souvenir ci-dessous.</td></tr>';
+}
+$("mem-search").onclick = memList;
+$("mem-tiroir").onchange = () => { $("mem-q").value = ""; memList(); };
+$("mem-add").onclick = async () => {
+  const c = $("mem-n-contenu").value.trim();
+  if (!c) return;
+  await fetch("/api/memoire", { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ drawer: $("mem-n-tiroir").value.trim() || "notes",
+      content: c, topic: $("mem-n-sujet").value.trim() }) });
+  $("mem-n-contenu").value = ""; $("mem-n-sujet").value = "";
+  memRefresh();
+};
+
+/* ---------- agent ---------- */
+$("ag-run").onclick = async () => {
+  const obj = $("ag-obj").value.trim();
+  if (!obj) return;
+  $("ag-out").innerHTML = "<span class='dim'>L'agent travaille (plan, étapes, synthèse)…</span>";
+  try {
+    const r = await (await fetch("/api/agent/run", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ objectif: obj }) })).json();
+    $("ag-out").innerHTML =
+      "<div class='pill on'>synthèse</div><div style='margin:6px 0 12px;white-space:pre-wrap'>" +
+      esc(r.synthese) + "</div>" +
+      (r.trace || []).map((t, i) =>
+        `<details class="trace"><summary>étape ${i + 1} — ${esc(t.titre)}</summary>` +
+        `<div>${esc(t.resultat)}</div></details>`).join("");
+    await speak(r.synthese);
+  } catch (e) { $("ag-out").textContent = "Erreur : " + e; }
+};
+async function agHist() {
+  const r = await (await fetch("/api/agent/historique?limit=10")).json();
+  $("ag-hist").innerHTML = (r.runs || []).map((m) =>
+    `<tr><td style="white-space:nowrap;color:var(--dim)">${esc(new Date(m.ts * 1000).toLocaleString("fr-FR"))}</td>` +
+    `<td>${esc(m.content).slice(0, 200)}</td></tr>`).join("")
+    || '<tr><td class="dim">aucun run pour le moment.</td></tr>';
+}
+
+/* ---------- plugins ---------- */
+async function plRefresh() {
+  const r = await (await fetch("/api/plugins")).json();
+  plugins = r.plugins || [];
+  $("pl-list").innerHTML = plugins.map((p) =>
+    `<div class="pcard" data-id="${esc(p.id)}">` +
+    `<b>${esc(p.emoji)} ${esc(p.nom)}</b>` +
+    `<span class="pill ${p.charge ? (p.actif ? "on" : "") : "bad"}">` +
+    `${p.charge ? (p.actif ? "actif" : "inactif") : "erreur : " + esc(p.erreur)}</span>` +
+    `<span class="desc">${esc(p.description)}</span>` +
+    `<div class="row" style="margin:0">` +
+    `<label class="switch"><input type="checkbox" class="sw" ${p.actif ? "checked" : ""}> activer</label>` +
+    (p.route && p.charge ? `<button class="mini tst">tester</button>` : "") +
+    `</div></div>`).join("") || '<div class="dim">aucun plugin trouvé.</div>';
+  $("btn-nais").classList.toggle("hidden",
+    !plugins.some((p) => p.id === "naissance" && p.actif));
+  document.querySelectorAll(".pcard .sw").forEach((sw) => {
+    sw.onchange = async () => {
+      const id = sw.closest(".pcard").dataset.id;
+      await fetch("/api/plugins/toggle", { method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, actif: sw.checked }) });
+      plRefresh();
+    };
+  });
+  document.querySelectorAll(".pcard .tst").forEach((b) => {
+    b.onclick = () => plTest(b.closest(".pcard").dataset.id);
+  });
+}
+async function plTest(id) {
+  const p = plugins.find((x) => x.id === id);
+  $("pl-test").classList.remove("hidden");
+  $("pl-test-id").textContent = "(" + id + ")";
+  $("pl-test-out").innerHTML = '<pre class="json">…</pre>';
+  try {
+    const r = await (await fetch(p.route)).json();
+    if (r && r._chartjs) { renderChart(r._chartjs); return; }
+    $("pl-test-out").innerHTML = '<pre class="json">' +
+      esc(JSON.stringify(r, null, 2)) + "</pre>";
+  } catch (e) {
+    $("pl-test-out").innerHTML = '<pre class="json">erreur : ' + esc(e) +
+      "\n(plugin actif ? clique activer d'abord)</pre>";
+  }
+}
+$("pl-test-close").onclick = () => $("pl-test").classList.add("hidden");
+function renderChart(cfg) {
+  const s = document.createElement("script");
+  s.src = "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js";
+  s.onload = () => {
+    $("pl-test-out").innerHTML = '<canvas id="cv" height="220"></canvas>';
+    new Chart($("cv"), cfg);
+  };
+  s.onerror = () => { $("pl-test-out").innerHTML =
+    '<pre class="json">Chart.js (CDN) indisponible hors ligne.</pre>'; };
+  document.head.appendChild(s);
+}
+$("pl-create").onclick = async () => {
+  const nom = $("pl-nom").value.trim(), desc = $("pl-desc").value.trim();
+  $("pl-create-err").textContent = nom && desc ? "l'IA écrit le plugin…" : "";
+  if (!nom || !desc) return;
+  try {
+    const r = await (await fetch("/api/plugins/create", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nom, description: desc }) })).json();
+    $("pl-create-err").textContent = r.ok
+      ? "plugin créé : " + r.id + " (inactif — active-le pour tester)"
+      : "échec : " + (r.erreur || "?");
+    if (r.ok) { $("pl-nom").value = ""; $("pl-desc").value = ""; }
+    plRefresh();
+  } catch (e) { $("pl-create-err").textContent = "erreur : " + e; }
+};
+
+/* ---------- avatars ---------- */
+async function avRefresh() {
+  const r = await (await fetch("/api/personas")).json();
+  personas = r.personas || {};
+  const sel = $("av-sel");
+  const cur = sel.value;
+  sel.innerHTML = Object.entries(personas)
+    .map(([k, v]) => `<option value="${esc(k)}">${esc(v.emoji)} ${esc(v.nom)}</option>`).join("");
+  if (cur && personas[cur]) sel.value = cur;
+  avFill();
+  fillPersonas();
+}
+function avFill() {
+  const p = personas[$("av-sel").value];
+  if (!p) return;
+  $("av-id").value = $("av-sel").value;
+  $("av-nom").value = p.nom || "";
+  $("av-emoji").value = p.emoji || "";
+  $("av-voix").value = p.voix || "fr-FR-DeniseNeural";
+  $("av-sys").value = p.systeme || "";
+}
+$("av-sel").onchange = avFill;
+$("av-new").onclick = () => {
+  $("av-id").value = "avatar_" + Math.random().toString(36).slice(2, 6);
+  $("av-nom").value = ""; $("av-emoji").value = "🤖"; $("av-sys").value = "";
+};
+$("av-save").onclick = async () => {
+  $("av-err").textContent = "";
+  const r = await (await fetch("/api/personas", { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: $("av-id").value.trim(), nom: $("av-nom").value,
+      emoji: $("av-emoji").value || "🤖", voix: $("av-voix").value,
+      systeme: $("av-sys").value }) })).json();
+  if (r.ok) avRefresh(); else $("av-err").textContent = r.detail || "erreur";
+};
+$("av-del").onclick = async () => {
+  const id = $("av-id").value.trim();
+  if (!id || id === "hal") { $("av-err").textContent = "hal est protégé."; return; }
+  await fetch("/api/personas", { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, supprimer: true }) });
+  avRefresh();
+};
+$("av-opti").onclick = async () => {
+  $("av-err").textContent = "l'IA optimise le prompt…";
+  try {
+    const r = await (await fetch("/api/personas/optimize", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nom: $("av-nom").value || $("av-id").value,
+        intention: $("av-sys").value || $("av-nom").value,
+        style: "" }) })).json();
+    if (r.ok && r.prompt) {
+      $("av-sys").value = r.prompt;
+      $("av-err").textContent = "prompt optimisé — vérifie puis Enregistre.";
+    } else $("av-err").textContent = "IA indisponible (clés ?)";
+  } catch (e) { $("av-err").textContent = "erreur : " + e; }
+};
+
+/* ---------- admin ---------- */
+async function adminRefresh() {
+  const c = (await (await fetch("/api/config")).json()).config;
+  $("ad-voice").checked = !!c.voice_enabled;
+  $("ad-reflect").checked = !!c.reflect_default;
+  $("ad-cool").value = c.cooldown || 6;
+  const h = await (await fetch("/api/health")).json();
+  $("ad-keys").textContent = h.keys + " clé(s) chargée(s)";
+  $("ad-health").textContent = JSON.stringify(h, null, 2);
+}
+$("ad-save").onclick = async () => {
+  await fetch("/api/config", { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ config: {
+      voice_enabled: $("ad-voice").checked,
+      reflect_default: $("ad-reflect").checked,
+      cooldown: Number($("ad-cool").value) || 6 } }) });
+  adminRefresh();
+};
+$("ad-open-keys").onclick = () => $("keys").classList.remove("hidden");
+
+/* ---------- clés ---------- */
+$("cfg").onclick = () => $("keys").classList.toggle("hidden");
+$("keys-close").onclick = () => $("keys").classList.add("hidden");
+$("keys-save").onclick = async () => {
+  $("keys-err").textContent = "";
+  try {
+    const r = await (await fetch("/api/keys", { method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keys: $("keys-txt").value }) })).json();
+    if (r.ok) { $("keys").classList.add("hidden"); boot(); }
+    else $("keys-err").textContent = r.detail || "échec";
+  } catch { $("keys-err").textContent = "Échec — serveur injoignable."; }
+};
+
+/* ---------- naissance (plugin, non bloquant) ---------- */
+let naisOpen = false;
+$("btn-nais").onclick = naisShow;
+async function naisShow() {
+  naisOpen = true;
+  $("nais").classList.remove("hidden");
+  await naisEtat();
+}
+$("nais-skip").onclick = async () => {
+  await fetch("/api/naissance/skip", { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: "{}" });
+  naisClose();
+};
+function naisClose() {
+  naisOpen = false;
+  $("nais").classList.add("hidden");
+}
+async function naisEtat() {
+  if (!naisOpen) return;
+  let r;
+  try { r = await (await fetch("/api/naissance/etat")).json(); }
+  catch { return; }
+  if (r.skip || r.termine) { naisClose(); return; }
+  if (r.segments && r.segments.length) {
+    const i = r.joue || 0;
+    if (i < r.segments.length) {
+      $("nais-body").textContent = r.segments[i].texte;
+      if (r.segments[i].url) {
+        const a = new Audio(r.segments[i].url);
+        a.onended = () => { fetch("/api/naissance/suivant", { method: "POST",
+          headers: { "Content-Type": "application/json" }, body: "{}" })
+          .then(() => naisEtat()); };
+        a.play().catch(() => naisEtat());
+      } else naisEtat();
+    } else naisClose();
+    return;
+  }
+  $("nais-q").classList.remove("hidden");
+  $("nais-body").classList.add("hidden");
+  $("nais-question").textContent = r.question || "";
+}
+$("nais-send").onclick = async () => {
+  const v = $("nais-rep").value.trim();
+  if (!v) return;
+  $("nais-rep").value = "";
+  await fetch("/api/naissance/repondre", { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texte: v }) });
+  $("nais-q").classList.add("hidden");
+  $("nais-body").classList.remove("hidden");
+  $("nais-body").textContent = "…";
+  naisEtat();
+};
+
+/* ---------- démarrage ---------- */
+async function boot() {
+  try {
+    const h = await (await fetch("/api/health")).json();
+    $("etat").textContent = h.keys ? h.keys + " clé(s)" : "⚠ aucune clé — ⚙";
+    const cfg = (await (await fetch("/api/config")).json()).config;
+    $("reflect").checked = !!cfg.reflect_default;
+    const pr = await (await fetch("/api/personas")).json();
+    personas = pr.personas || {};
+    fillPersonas();
+    await plRefresh();
+    if (!h.keys) $("keys").classList.remove("hidden");
+  } catch {
+    $("err").textContent = "Serveur injoignable — vérifie la fenêtre VOANH.";
+  }
+}
+boot();
+</script>
+</body>
+</html>

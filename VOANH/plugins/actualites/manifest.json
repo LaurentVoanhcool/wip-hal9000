@@ -1,0 +1,8 @@
+{
+  "id": "actualites",
+  "nom": "Actualités",
+  "emoji": "📰",
+  "version": "1.0",
+  "route": "/api/actualites",
+  "description": "Google News (RSS, cache 10 minutes) sur l'IA, avec résumé dicté par l'IA et archivé en mémoire."
+}

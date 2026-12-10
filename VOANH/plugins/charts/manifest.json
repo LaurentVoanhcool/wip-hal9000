@@ -1,0 +1,8 @@
+{
+  "id": "charts",
+  "nom": "Graphiques",
+  "emoji": "📊",
+  "version": "1.0",
+  "route": "/api/charts",
+  "description": "Statistiques de la mémoire en graphique (7 derniers jours + tiroirs), avec commentaire dicté par l'IA."
+}

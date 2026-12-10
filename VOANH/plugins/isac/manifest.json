@@ -1,0 +1,8 @@
+{
+  "id": "isac",
+  "nom": "ISAC",
+  "emoji": "⚖️",
+  "version": "1.0",
+  "route": "/api/isac",
+  "description": "Conseiller éthique : lois d'Asimov, écologie du code, psychologie bienveillante. Une IA qui refuse ce qui est dangereux et explique pourquoi."
+}
