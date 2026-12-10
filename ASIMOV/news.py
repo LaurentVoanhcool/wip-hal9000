@@ -35,13 +35,31 @@ def _clean(html: str) -> str:
     return re.sub(r"<[^>]+>", "", html or "").strip()
 
 
+_news_cache: dict[str, tuple[float, list[dict]]] = {}
+_NEWS_TTL = 600.0
+
+
 def fetch_news(query: str, n: int = 8) -> list[dict]:
-    """Dépêches Google News pour une requête (fr). Stdlib, sans clé."""
+    """Dépêches Google News pour une requête (fr). Stdlib, sans clé.
+
+    Cache 10 min par sujet ; en cas de 429 (Google râle), on sert le
+    cache même périmé plutôt que d'échouer.
+    """
+    key = f"{query}|{n}"
+    cached = _news_cache.get(key)
+    if cached and time.time() - cached[0] < _NEWS_TTL:
+        return cached[1]
     q = urllib.parse.quote_plus(str(query)[:200])
     req = urllib.request.Request(
         RSS_URL.format(q=q), headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        root = ET.fromstring(r.read())
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            root = ET.fromstring(r.read())
+    except Exception as exc:
+        if cached:
+            logger.warning("News %s : %s — cache servi", query, exc)
+            return cached[1]
+        raise
     items = []
     for it in root.iter("item"):
         title = _clean(it.findtext("title", ""))
@@ -52,6 +70,7 @@ def fetch_news(query: str, n: int = 8) -> list[dict]:
                       "query": query})
         if len(items) >= n:
             break
+    _news_cache[key] = (time.time(), items)
     return items
 
 
