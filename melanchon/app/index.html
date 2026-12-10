@@ -292,7 +292,7 @@ $("b_clestest").onclick = async ()=>{
   $("w_res").textContent = "test en cours...";
   try{
     await api("/api/setup", {profil: {}, cles: $("w_cles").value});
-    const r = await api("/api/keys/test");
+    const r = await api("/api/keys/test", {});
     $("w_res").innerHTML = r.vivantes + " / " + r.total + " cles vivantes";
   }catch(e){ $("w_res").innerHTML = "<span class='err'>"+esc(e.message)+"</span>"; }
 };
@@ -304,7 +304,7 @@ $("b_setup").onclick = async ()=>{
   };
   try{
     await api("/api/setup", {profil, cles: $("w_cles").value});
-    try{ await api("/api/setup/generate"); }catch(e){ toast("persona dedie : "+e.message); }
+    try{ await api("/api/setup/generate", {}); }catch(e){ toast("persona dedie : "+e.message); }
     ETAT = await api("/api/state");
     ouvrirPrincipal();
     toast("IA prete. Bienvenue " + (profil.appel || ""));
@@ -638,7 +638,7 @@ $("b_adcles").onclick = async ()=>{
 $("b_adtest").onclick = async ()=>{
   $("ad_res").textContent = "test de toutes les cles en parallele...";
   try{
-    const r = await api("/api/keys/test");
+    const r = await api("/api/keys/test", {});
     $("ad_res").innerHTML = "<span class='ok'>" + r.vivantes + " / " + r.total + " vivantes</span> (testees : " + r.testees + ")";
   }catch(e){ $("ad_res").textContent = e.message; }
 };
