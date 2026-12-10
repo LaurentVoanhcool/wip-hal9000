@@ -132,7 +132,10 @@ async def _t_retry_radio(_args: dict) -> str:
     rows = db.db().execute(
         "SELECT id FROM episodes WHERE status IN ('failed','text_only') "
         "LIMIT 5").fetchall()
-    ok = sum(1 for r in rows if await radio.retry_episode(r["id"]))
+    ok = 0
+    for r in rows:
+        if await radio.retry_episode(r["id"]):
+            ok += 1
     return f"{ok} épisode(s) relancé(s)"
 
 
