@@ -170,6 +170,7 @@ def get_settings() -> dict:
         "max_tokens": int(db.get_json_config("chat_params", {}).get(
             "max_tokens", 900)),
         "brain": brain.load_config(),
+        "full_bulk": bool(brain.load_config().get("full_bulk")),
         "mic": db.get_json_config("mic_config", {
             "threshold": 0.02, "silence_ms": 1200, "max_ms": 30000,
             "echo_cancel": True}),
@@ -214,6 +215,8 @@ def save_settings(updates: dict) -> dict:
         db.set_json_config("mic_config", mic)
     if "brain" in updates and isinstance(updates["brain"], dict):
         brain.save_config(updates["brain"])
+    if "full_bulk" in updates:
+        brain.save_config({"full_bulk": 1 if updates["full_bulk"] else 0})
     birth_updates = {k: updates[k] for k in ("wakeup_enabled", "voice")
                      if k in updates}
     if birth_updates:
@@ -910,7 +913,8 @@ async def gallery():
 async def images_generate(req: dict):
     saved = await imaging.generate_batch(
         chat_context=(req or {}).get("context", ""),
-        count=int((req or {}).get("count", 2)))
+        count=int((req or {}).get("count", 2)),
+        prompt_override=(req or {}).get("prompt") or None)
     return {"images": saved}
 
 
@@ -940,6 +944,29 @@ async def api_search(q: str, limit: int = 40):
 @app.get("/api/keys/status")
 async def keys_status():
     return await get_key_pool().stats()
+
+
+@app.post("/api/keys")
+async def keys_add(req: dict):
+    text = str((req or {}).get("keys", ""))
+    new = [l.strip() for l in text.splitlines()
+           if l.strip() and not l.strip().startswith("#")]
+    if not new:
+        return JSONResponse({"error": "aucune clé fournie"}, status_code=400)
+    import keys as keys_mod
+    existing = set()
+    if keys_mod.KEYS_FILE.exists():
+        existing = {l.strip() for l in keys_mod.KEYS_FILE.read_text(
+            encoding="utf-8").splitlines() if l.strip()}
+    added = [k for k in new if k not in existing]
+    if added:
+        with keys_mod.KEYS_FILE.open("a", encoding="utf-8") as fh:
+            fh.write("\n" + "\n".join(added) + "\n")
+    await get_key_pool().reload()
+    stats = await get_key_pool().stats()
+    brain.journal("clés", f"{len(added)} nouvelle(s) clé(s) ajoutée(s) — "
+                          f"total {stats['total']}.")
+    return {"added": len(added), "total": stats["total"]}
 
 
 @app.post("/api/keys/reload")

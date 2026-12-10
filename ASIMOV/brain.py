@@ -60,6 +60,7 @@ DEFAULT_CONFIG = {
     "enabled": True,
     "tick_sec": 10,
     "master_sec": 60,
+    "full_bulk": 0,
 }
 
 _brain_cfg = None
@@ -326,6 +327,18 @@ def self_snapshot(refresh: bool = False) -> str:
         srcs = ", ".join(f"{k} ({v.get('doc', '')})" for k, v in sources.SOURCES.items())
     except Exception:
         srcs = "inconnues"
+    try:
+        import keys as _keys
+        nkeys = len(_keys.get_key_pool()._keys)
+        full_bulk = load_config().get("full_bulk", 0)
+        keys_doc = (f"tu as {nkeys} clé(s) API — plus tu en as, plus tu peux "
+                    f"travailler en bulk et vite "
+                    f"(1 req/{int(_keys.cooldown_sec())}s chacune, en parallèle)"
+                    + (" — MODE FULL BULK ACTIF : régime maximum." if full_bulk
+                       else " — mode full bulk : "
+                            + ("actif" if full_bulk else "éteint")))
+    except Exception:
+        keys_doc = "clés : inconnues"
     prompts_list = ", ".join(prompts.PROMPTS.keys())
     chains = ", ".join(f"reason_{k} ({v[1]})" for k, v in raisonne.CHAINS.items())
     text = (
@@ -341,6 +354,7 @@ def self_snapshot(refresh: bool = False) -> str:
         "analyse-les et propose un correctif réel (improve_file ou "
         "prompt_edits). Le fichier data/debug/prompt_repare.txt contient "
         "un prompt prêt pour réparer une erreur d'installation."
+        + f"\n\nTES CLÉS : {keys_doc}"
         + f"\n\nSOURCES OUVERTES (limites respectées par toi-même) : {srcs}"
         + "\n\nAMÉLIORATION DE TOI-MÊME : le canal réel existe — l'outil "
         "improve_file fait réécrire un de tes fichiers par la fourmi (copie dans "
@@ -455,11 +469,27 @@ def _tail_journal(n: int = 8) -> str:
 async def master_pass() -> dict:
     tools_doc = "\n".join(f"- {k} : {v[0]}" for k, v in all_tools().items())
     ronde_doc = ", ".join(f"{s}->{d}" for s, d, _ in RONDE)
+    try:
+        import keys as _keys
+        nkeys = len(_keys.get_key_pool()._keys)
+        keys_line = (f"TU AS {nkeys} CLÉ(S) API. Plus tu en as, plus tes "
+                     "passes peuvent être larges : fills de tâches, images, "
+                     "audio précognitif, amélioration de toi-même.")
+    except Exception:
+        keys_line = ""
+    choices = db.get_json_config("prompt_choices", {})
+    past = choices.get("applied", []) if isinstance(choices, dict) else []
+    choices_line = ("TES CHOIX DE PROMPTS DÉJÀ APPLIQUÉS (mémorisés pour "
+                    "affiner tes futures suggestions) : "
+                    + (", ".join(f"{c['id']} ({c.get('when', '')})"
+                                 for c in past[-10:]) or "aucun")) if past else ""
     prompt = (
         f"{self_snapshot(refresh=True)}\n\n"
         f"TES OUTILS (tu peux en lancer jusqu'à 3 par passe) :\n{tools_doc}\n\n"
         f"TA RONDE ACTUELLE (tu peux la réordonner librement) : {ronde_doc}\n\n"
-        f"JOURNAL RÉCENT :\n{_tail_journal(8)}\n\n"
+        + (f"{keys_line}\n\n" if keys_line else "")
+        + (f"{choices_line}\n\n" if choices_line else "")
+        + f"JOURNAL RÉCENT :\n{_tail_journal(8)}\n\n"
         "TU ES AU SOMMET DE LA PYRAMIDE. Tu n'es pas cloisonnée dans des tâches "
         "pré-écrites : tu décides. Tu peux améliorer ton propre code via "
         "improve_file (fourmi, avec un filename précis), lire ton code avec "
@@ -533,6 +563,14 @@ def apply_proposal(pid: int) -> dict:
     db.db().execute("UPDATE brain_proposals SET status='applied' WHERE id=?",
                     (pid,))
     db.db().commit()
+    choices = db.get_json_config("prompt_choices", {})
+    if not isinstance(choices, dict):
+        choices = {}
+    applied = choices.setdefault("applied", [])
+    applied.append({"id": row["target"],
+                    "when": time.strftime("%d/%m %H:%M")})
+    choices["applied"] = applied[-40:]
+    db.set_json_config("prompt_choices", choices)
     journal("apply", f"Prompt '{row['target']}' modifié (proposition #{pid}).")
     return {"applied": row["target"]}
 
@@ -807,6 +845,47 @@ async def _t_read_debug(args: dict) -> str:
               "correctif via improve_file ou une amélioration.")
 
 
+PLUGIN_TEMPLATE = '''"""Plugin {name} — créé par HAL elle-même."""
+
+PLUGIN_INFO = {{"name": "{name}", "description": "{desc}"}}
+
+TRIGGER = {trigger!r}
+MESSAGE = {message!r}
+
+
+def on_message(text: str) -> str | None:
+    """Répond quand le message contient TRIGGER (assemblage de bloc : "
+    "HAL ne recode pas tout, elle ajuste seulement les variables)."""
+    if TRIGGER and TRIGGER.lower() in (text or "").lower():
+        return MESSAGE
+    return None
+'''
+
+
+async def _t_plugin_create(args: dict) -> str:
+    """HAL crée un plugin par assemblage de bloc (variables seulement)."""
+    name = str(args.get("name") or "plugin_hal").strip()
+    safe = "".join(c for c in name if c.isalnum() or c == "_")[:40] or "plugin_hal"
+    desc = str(args.get("description") or f"Plugin {safe}")[:200]
+    trigger = str(args.get("trigger") or safe.replace("_", " "))[:60]
+    message = str(args.get("message") or f"{safe} actif !")[:400]
+    dest = Path(__file__).parent / "plugins" / f"{safe}.py"
+    if dest.exists():
+        return f"plugin '{safe}' existe déjà"
+    dest.parent.mkdir(exist_ok=True)
+    dest.write_text(PLUGIN_TEMPLATE.format(name=safe, desc=desc,
+                                           trigger=trigger, message=message),
+                    encoding="utf-8")
+    try:
+        import server
+        server.load_plugins()
+    except Exception:
+        pass
+    journal("plugin", f"HAL a créé le plugin '{safe}' ({desc})")
+    return (f"plugin '{safe}' créé par assemblage de bloc — trigger "
+            f"'{trigger}', message '{message}'.")
+
+
 async def _tool_debug_watch() -> str:
     """CONSCIENCE → VIGILANCE : HAL surveille son fichier debug."""
     errs = debuglog.errors_recent(40)
@@ -871,6 +950,8 @@ BRAIN_TOOLS = {
                     lambda a: _t_reason({**a, "chain": "plan"})),
     "read_debug_log": ("relire tes incidents (debug.log) et chercher une solution",
                        _t_read_debug),
+    "plugin_create": ("créer un plugin par assemblage de bloc (trigger + message)",
+                      _t_plugin_create),
 }
 
 async def _t_news_digest_empty() -> str:
@@ -909,6 +990,29 @@ RONDE = [
 ]
 
 
+FULL_BULK_MODULES = ("brain.py", "memory.py", "radio.py", "imaging.py",
+                     "news.py", "coach.py", "charts.py", "sources.py")
+
+
+async def _full_bulk_pass() -> None:
+    """Régime maximum : 2 étapes de ronde supplémentaires + 1 tâche d'auto-"
+    "amélioration + audio précognitif, tant que l'utilisateur ne fait rien."""
+    r = ronde_ordered()
+    for offset in (1, 2):
+        src, dst, tool = r[(_tick_count + offset) % len(r)]
+        try:
+            detail = await tool()
+            journal("full-bulk", f"[{src} → {dst}] {detail}")
+        except Exception as exc:
+            journal("full-bulk", f"[{src} → {dst}] échec : {exc}")
+    target = FULL_BULK_MODULES[_tick_count % len(FULL_BULK_MODULES)]
+    try:
+        r2 = await _t_improve_file({"filename": target})
+        journal("full-bulk", f"fourmi sur {target} : {str(r2)[:100]}")
+    except Exception as exc:
+        journal("full-bulk", f"fourmi sur {target} : échec {exc}")
+
+
 async def _tick() -> None:
     global _tick_count, _drain_task, _ronde_task
     _tick_count += 1
@@ -916,6 +1020,8 @@ async def _tick() -> None:
         _drain_task = asyncio.create_task(_drain_safe())
     if _ronde_task is None or _ronde_task.done():
         _ronde_task = asyncio.create_task(_ronde_safe())
+    if load_config().get("full_bulk"):
+        asyncio.create_task(_full_bulk_pass())
 
 
 async def _drain_safe() -> None:

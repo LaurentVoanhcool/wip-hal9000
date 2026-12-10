@@ -1,6 +1,29 @@
 /* HAL 9000 ASIMOV — logique frontend. */
 "use strict";
 
+/* Barre de chargement réseau globale + spinners de boutons : chaque clic
+   donne une réaction visible, jamais de silence. */
+let _net = 0;
+const _origFetch = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  _net++;
+  const bar = $("net-loader");
+  if (bar) bar.classList.add("on");
+  try {
+    return await _origFetch(...args);
+  } finally {
+    _net--;
+    if (_net <= 0 && bar) bar.classList.remove("on");
+  }
+};
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn || btn.classList.contains("no-load")) return;
+  btn.classList.add("btn-busy");
+  setTimeout(() => { if (_net <= 0) btn.classList.remove("btn-busy"); }, 600);
+  setTimeout(() => btn.classList.remove("btn-busy"), 12000);
+});
+
 let birthSkipped = false;
 
 function setPhase(name) {
@@ -31,6 +54,8 @@ async function bootSequence() {
   const cfg = await (await fetch("/api/birth/config")).json();
   const justInstalled = localStorage.getItem("hal_installed") !== "1";
 
+  await igniteGate();
+
   if (justInstalled) {
     await showBirthForm();
   } else if (cfg.wakeup_enabled) {
@@ -38,6 +63,23 @@ async function bootSequence() {
   }
   setPhase(null);
   enterApp();
+}
+
+function igniteGate() {
+  /* Le navigateur bloque l'audio sans clic : on demande UN geste, puis
+     la voix de HAL est autorisée pour toute la séquence. */
+  return new Promise((resolve) => {
+    const gate = $("birth-gate");
+    const btn = $("birth-ignite");
+    if (!gate || !btn) { resolve(); return; }
+    gate.classList.remove("d-none");
+    btn.onclick = async () => {
+      gate.classList.add("d-none");
+      try { player.muted = true; await player.play(); player.pause();
+            player.muted = false; player.currentTime = 0; } catch {}
+      resolve();
+    };
+  });
 }
 
 async function showBirthForm() {
@@ -99,7 +141,7 @@ async function playSequence(kind) {
       played += 1;
       if (seg.phase) setPhase(seg.phase);
       setBirthProgress(0.05 + Math.min(0.95, played / (kind === "birth" ? 20 : 8)));
-      $("birth-subtitle").textContent = seg.text;
+      typedSubtitle(seg.text);
       if (seg.audio_url) {
         await playUrl(seg.audio_url).catch(sleepFast);
       } else {
@@ -112,6 +154,20 @@ async function playSequence(kind) {
   }
   setBirthProgress(1);
   $("birth-play").classList.add("d-none");
+}
+
+let _typer = null;
+function typedSubtitle(text) {
+  const el = $("birth-subtitle");
+  if (!el) return;
+  if (_typer) { _typer.destroy(); _typer = null; }
+  if (window.Typed) {
+    el.textContent = "";
+    _typer = new Typed(el, { strings: [text], typeSpeed: 16,
+                             showCursor: false });
+  } else {
+    el.textContent = text;
+  }
 }
 
 function playUrl(url) {
@@ -129,6 +185,15 @@ function enterApp() {
   refreshHealth();
   loadDeco();
   loadGallery();
+  maybeShowKeysSetup();
+}
+
+async function maybeShowKeysSetup() {
+  if (localStorage.getItem("hal_keys_done") === "1") return;
+  try {
+    const h = await (await fetch("/api/health")).json();
+    if (!h.keys_total) $("keys-setup").classList.remove("d-none");
+  } catch {}
 }
 
 /* ============================ CONVERSATION MAINS LIBRES (type Jarvis) ============================ */
@@ -344,7 +409,7 @@ async function initFace3D() {
   light.position.set(2, 2, 4);
   scene.add(light);
   const sphere = new THREE.Mesh(
-    new THREE.SphereGeometry(1, 96, 96),
+    new THREE.SphereGeometry(1, 40, 40),
     new THREE.MeshStandardMaterial({ map: defaultEyeTexture(),
                                      roughness: 0.55, metalness: 0.15 }));
   scene.add(sphere);
@@ -355,15 +420,71 @@ async function initFace3D() {
   wire.scale.setScalar(1.002);
   scene.add(wire);
   window._faceMesh = sphere;
+  window._faceScene = scene;
+  window._faceCamera = camera;
+  window._faceRenderer = renderer;
+  let dragging = false, lastX = 0, lastY = 0, autoSpin = true;
+  const dom = renderer.domElement;
+  dom.style.cursor = "grab";
+  dom.addEventListener("pointerdown", (e) => {
+    dragging = true; autoSpin = false; lastX = e.clientX; lastY = e.clientY;
+    dom.style.cursor = "grabbing";
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    sphere.rotation.y += (e.clientX - lastX) * 0.01;
+    sphere.rotation.x = Math.max(-1.2, Math.min(1.2,
+      sphere.rotation.x + (e.clientY - lastY) * 0.01));
+    wire.rotation.y = sphere.rotation.y;
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  window.addEventListener("pointerup", () => {
+    dragging = false; dom.style.cursor = "grab";
+  });
+  dom.addEventListener("dblclick", () => { autoSpin = true; });
+  let visible = true;
+  document.addEventListener("visibilitychange", () => {
+    visible = !document.hidden;
+  });
   (function animate() {
     requestAnimationFrame(animate);
-    if (!wrap.isConnected) return;
-    sphere.rotation.y += 0.003;
-    wire.rotation.y = sphere.rotation.y;
-    const s = 1 + Math.sin(Date.now() / 900) * 0.01;
-    sphere.scale.setScalar(s);
+    if (!wrap.isConnected || !visible) return;
+    if (autoSpin) {
+      sphere.rotation.y += 0.003;
+      wire.rotation.y = sphere.rotation.y;
+      const s = 1 + Math.sin(Date.now() / 900) * 0.01;
+      sphere.scale.setScalar(s);
+    }
     renderer.render(scene, camera);
   })();
+}
+
+async function halFaceMe() {
+  $("face-status").textContent = "HAL compose un visage (Agnes, style 2001 × Wes Anderson)…";
+  try {
+    const cfg = await (await fetch("/api/images/config")).json();
+    const prompt = (cfg.master_prompt || "") +
+      ", portrait de visage humain de face, symétrique, regard caméra";
+    const r = await (await fetch("/api/images/generate", { method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({prompt, theme: "visage HAL"})})).json();
+    const img = (r.images || r.items || [])[0];
+    if (!img || !img.url) { $("face-status").textContent =
+      "HAL n'a pas pu composer de visage (clé ou endpoint image indisponible).";
+      return; }
+    await initFace3D();
+    const tex = new THREE.TextureLoader().load(img.url);
+    const mesh = window._faceMesh;
+    mesh.visible = true;
+    mesh.material.map = tex;
+    mesh.material.needsUpdate = true;
+    const old = mesh.parent.children.filter((o) => o.userData.isFace);
+    old.forEach((o) => mesh.parent.remove(o));
+    $("face-status").textContent =
+      "✅ Visage composé par HAL — fais-le tourner (double-clic = rotation auto).";
+  } catch (e) {
+    $("face-status").textContent = "erreur : " + e;
+  }
 }
 
 async function applyFacePhoto(file) {
@@ -469,6 +590,7 @@ async function loadSettings() {
   $("set-fast").checked = !!s.fast_mode;
   $("set-asimov").checked = !!s.asimov_mode;
   $("set-wakeup").checked = !!s.wakeup_enabled;
+  $("set-fullbulk").checked = !!s.full_bulk;
   $("set-brain").checked = !!(s.brain && s.brain.enabled);
   $("set-tick").value = (s.brain && s.brain.tick_sec) || 10;
   $("set-master").value = (s.brain && s.brain.master_sec) || 60;
@@ -498,6 +620,7 @@ async function saveSettings() {
       fast_mode: $("set-fast").checked,
       asimov_mode: $("set-asimov").checked,
       wakeup_enabled: $("set-wakeup").checked,
+      full_bulk: $("set-fullbulk").checked,
       brain: { enabled: $("set-brain").checked,
                tick_sec: $("set-tick").value,
                master_sec: $("set-master").value },
@@ -903,6 +1026,12 @@ async function loadKeys() {
       ? '<span class="badge bg-danger">backoff</span>'
       : '<span class="badge bg-success">prête</span>'}</td></tr>`).join("")
     || "<tr><td colspan='5'>Aucune clé — remplissez api_keys.txt.</td></tr>";
+  const ready = data.keys.filter((k) => !k.blocked).length;
+  $("keys-marquee").textContent =
+    `⚡ ${data.total} clé(s) au total · ${ready} prête(s) · ` +
+    `cooldown ${data.cooldown_sec}s · débit potentiel ≈ ` +
+    `${Math.round(ready * 60 / (data.cooldown_sec || 30))} req/min · ` +
+    data.keys.map((k) => `${k.key} ${k.blocked ? "⏳" : "✓"}`).join("  ·  ");
 }
 
 async function loadImagesConfig() {
@@ -1038,6 +1167,7 @@ $("brain-run").onclick = async () => {
   loadIsac();
 };
 $("face-input").onchange = (e) => e.target.files[0] && applyFacePhoto(e.target.files[0]);
+$("face-hal").onclick = halFaceMe;
 $("face-reset").onclick = () => location.reload();
 if (window.bootstrap) {
   document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) =>
@@ -1122,6 +1252,33 @@ $("search-input").addEventListener("keydown", (e) => {
 });
 $("keys-reload").onclick = async () => {
   await fetch("/api/keys/reload", { method: "POST" }); loadKeys();
+};
+$("keys-save").onclick = async () => {
+  const t = $("keys-add").value.trim();
+  if (!t) { $("keys-status").textContent = "colle au moins une clé"; return; }
+  try {
+    const r = await (await fetch("/api/keys", { method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({keys: t})})).json();
+    $("keys-status").textContent = r.error ||
+      `+${r.added} clé(s) — pool : ${r.total}`;
+    if (!r.error) $("keys-add").value = "";
+    loadKeys();
+  } catch (e) { $("keys-status").textContent = "erreur : " + e; }
+};
+$("keys-setup-save").onclick = async () => {
+  const t = $("keys-setup-text").value.trim();
+  if (t) {
+    await fetch("/api/keys", { method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({keys: t})}).catch(() => {});
+  }
+  localStorage.setItem("hal_keys_done", "1");
+  $("keys-setup").classList.add("d-none");
+};
+$("keys-setup-later").onclick = () => {
+  localStorage.setItem("hal_keys_done", "1");
+  $("keys-setup").classList.add("d-none");
 };
 $("img-save").onclick = saveImagesConfig;
 $("wakeup-save").onclick = saveWakeupConfig;
