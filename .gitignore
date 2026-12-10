@@ -17,3 +17,8 @@ ASIMOV/static/vendor/
 .whisper_ready
 python_installer.exe
 asimov_dl*
+
+# JARVIX - edition vitesse
+speed/jarvix/venv/
+speed/jarvix/api_keys.txt
+speed/jarvix/tts/
