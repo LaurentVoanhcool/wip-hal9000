@@ -1,0 +1,5 @@
+# Fins de ligne verrouillees : les .bat doivent garder leur CRLF DOS
+# (cmd.exe plante sur des .bat en LF : fermeture silencieuse de la fenetre)
+*.bat -text
+*.ps1 -text
+*.sh text eol=lf

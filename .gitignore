@@ -1,2 +1,18 @@
 __pycache__/
 *.pyc
+
+# Secrets — ne JAMAIS committer
+ASIMOV/api_keys.txt
+api_keys.txt
+
+# Données locales d'exécution
+ASIMOV/data/
+ASIMOV/venv/
+ASIMOV/piper/
+ASIMOV/plugins/
+*.db
+*.db-shm
+*.db-wal
+.whisper_ready
+python_installer.exe
+asimov_dl*
