@@ -4,5 +4,8 @@
   "emoji": "🎨",
   "description": "Genere une image avec Agnes (txt2img gratuit) et la sert localement.",
   "version": "1.0",
-  "route": "run"
+  "route": "run",
+  "test": {
+    "prompt": "un coucher de soleil sur la mer, style holographique"
+  }
 }
