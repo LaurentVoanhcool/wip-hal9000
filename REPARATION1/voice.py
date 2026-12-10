@@ -1,18 +1,21 @@
 """
 voice.py — Voix de HAL 9000 R1.
 
-    - synthèse  : edge_tts (voix homme fr-FR-HenriNeural / femme
-                  fr-FR-DeniseNeural, paramétrables),
-    - concat    : ffmpeg concat demuxer si dispo, sinon concat binaire mp3,
+Deux moteurs de synthèse, en cascade :
+    1. edge_tts (Henri / Denise, qualité neuronale) — nécessite Internet,
+    2. **Windows SAPI** via PowerShell (System.Speech) — hors ligne,
+       toujours présent sur Windows : si edge-tts échoue (réseau, 403,
+       version), on bascule automatiquement sur SAPI en .wav.
+
+    - concat : ffmpeg si dispo, sinon concat binaire mp3, ou concat WAV
+      native (stdlib `wave`) quand les segments viennent de SAPI,
     - transcription : faster-whisper small int8 CPU (webm du navigateur).
 
 Robustesse :
-    - chaque synthèse est retentée une fois, et la dernière erreur TTS est
-      mémorisée (`last_tts_error`) pour être affichée dans l'admin,
-    - `preflight_tts()` teste le TTS au démarrage (résultat dans /api/health).
-
-Tout audio produit est enregistré dans audio_records (texte + URL) pour la
-recherche intelligente.
+    - chaque synthèse est retentée une fois,
+    - la dernière erreur est mémorisée (`last_tts_error`) et affichée
+      dans l'admin et /api/health,
+    - `preflight_tts()` teste le TTS au démarrage.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ import shutil
 import tempfile
 import time
 import uuid
+import wave
 from pathlib import Path
 
 import db
@@ -62,7 +66,49 @@ def _register_audio(text: str, url: str, kind: str, ref: str = "") -> None:
     db.fts_index(ref=ref or f"a{url}", kind="audio", title=kind, body=text)
 
 
-async def _tts_one(text: str, voice: str, out: Path) -> bool:
+# ---------------------------------------------------------------------------
+# Moteur 2 : Windows SAPI (hors ligne, toujours disponible sur Windows)
+# ---------------------------------------------------------------------------
+
+async def _sapi_tts(text: str, out: Path) -> bool:
+    """Synthèse via Windows SAPI en .wav (PowerShell System.Speech)."""
+    if not shutil.which("powershell"):
+        return False
+    escaped = (text or "").replace("'", "''")
+    ps = (
+        "Add-Type -AssemblyName System.Speech; "
+        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+        "$fr = $s.GetInstalledVoices() | "
+        "Where-Object { $_.VoiceInfo.Culture.Name -like 'fr*' } | "
+        "Select-Object -First 1; "
+        "if ($fr) { $s.SelectVoice($fr.VoiceInfo.Name) }; "
+        "$s.Rate = 0; "
+        f"$s.SetOutputToWaveFile('{out.as_posix()}'); "
+        f"$s.Speak('{escaped}'); "
+        "$s.Dispose()"
+    )
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "powershell", "-NoProfile", "-Command", ps,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        await asyncio.wait_for(proc.wait(), timeout=120.0)
+    except Exception as exc:
+        _tts_fail(exc)
+        return False
+    ok = out.exists() and out.stat().st_size > 1024
+    if not ok:
+        global last_tts_error
+        last_tts_error = "SAPI : fichier wav non produit"
+    return ok
+
+
+# ---------------------------------------------------------------------------
+# Moteur 1 : edge_tts
+# ---------------------------------------------------------------------------
+
+async def _edge_tts(text: str, voice: str, out: Path) -> bool:
     try:
         import edge_tts
     except ImportError as exc:
@@ -85,6 +131,16 @@ async def _tts_one(text: str, voice: str, out: Path) -> bool:
     return False
 
 
+async def _tts_one(text: str, voice: str, out: Path) -> Path | None:
+    """Synthétise via edge_tts ; en cas d'échec, fallback SAPI (.wav)."""
+    if await _edge_tts(text, voice, out):
+        return out
+    sapi_out = out.with_suffix(".wav")
+    if await _sapi_tts(text, sapi_out):
+        return sapi_out
+    return None
+
+
 async def synthesize(text: str, voice: str | None = None,
                      rate: str = "+0%", kind: str = "tts",
                      ref: str = "") -> Path | None:
@@ -95,15 +151,16 @@ async def synthesize(text: str, voice: str | None = None,
               **db.get_json_config("voice_config", DEFAULT_VOICES)}
     voice = voice or voices.get("voice_hall", "fr-FR-DeniseNeural")
     out = AUDIO_TTS_DIR / f"tts_{int(time.time())}_{uuid.uuid4().hex[:8]}.mp3"
-    if not await _tts_one(text, voice, out):
+    path = await _tts_one(text, voice, out)
+    if path is None:
         return None
-    _register_audio(text, f"/audio_tts/{out.name}", kind, ref)
-    return out
+    _register_audio(text, f"/audio_tts/{path.name}", kind, ref)
+    return path
 
 
 async def synthesize_many(texts: list[tuple[str, str]],
                           out_dir: Path) -> list[Path]:
-    """Synthétise une liste (speaker, texte) et retourne les mp3 dans l'ordre."""
+    """Synthétise une liste (speaker, texte), fichiers retournés dans l'ordre."""
     voices = {**DEFAULT_VOICES,
               **db.get_json_config("voice_config", DEFAULT_VOICES)}
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -117,9 +174,41 @@ async def synthesize_many(texts: list[tuple[str, str]],
             else "voice_female"
         )
         out = out_dir / f"seg_{i:03d}_{uuid.uuid4().hex[:6]}.mp3"
-        if await _tts_one(clean, voice, out):
-            paths.append(out)
+        path = await _tts_one(clean, voice, out)
+        if path is not None:
+            paths.append(path)
     return paths
+
+
+# ---------------------------------------------------------------------------
+# Concaténation : ffmpeg, ou WAV native (stdlib) si segments SAPI
+# ---------------------------------------------------------------------------
+
+def _concat_wav(paths: list[Path], out: Path) -> bool:
+    """Concatène des .wav de mêmes paramètres sans ffmpeg (stdlib wave)."""
+    params = None
+    frames: list[bytes] = []
+    try:
+        for p in paths:
+            with wave.open(str(p), "rb") as w:
+                current = (w.getnchannels(), w.getsampwidth(),
+                           w.getframerate())
+                if params is None:
+                    params = current
+                elif current != params:
+                    logger.warning("Concat WAV : paramètres hétérogènes.")
+                    return False
+                frames.append(w.readframes(w.getnframes()))
+        with wave.open(str(out), "wb") as w:
+            w.setnchannels(params[0])
+            w.setsampwidth(params[1])
+            w.setframerate(params[2])
+            for f in frames:
+                w.writeframes(f)
+        return out.stat().st_size > 1024
+    except (wave.Error, OSError) as exc:
+        logger.warning("Concat WAV échouée : %s", exc)
+        return False
 
 
 async def concat(paths: list[Path], out: Path) -> bool:
@@ -136,7 +225,7 @@ async def concat(paths: list[Path], out: Path) -> bool:
         try:
             proc = await asyncio.create_subprocess_exec(
                 "ffmpeg", "-y", "-f", "concat", "-safe", "0",
-                "-i", str(list_file), "-c", "copy", str(out),
+                "-i", str(list_file), str(out),
                 stdout=asyncio.subprocess.DEVNULL,
                 stderr=asyncio.subprocess.DEVNULL,
             )
@@ -147,6 +236,8 @@ async def concat(paths: list[Path], out: Path) -> bool:
             list_file.unlink(missing_ok=True)
         if out.exists() and out.stat().st_size > 256:
             return True
+    if all(p.suffix.lower() == ".wav" for p in paths):
+        return _concat_wav(paths, out.with_suffix(".wav"))
     try:
         with open(out, "wb") as w:
             for p in paths:
@@ -164,9 +255,8 @@ async def preflight_tts() -> bool:
                             ref="preflight")
     tts_available = path is not None
     if not tts_available:
-        logger.error("PREFLIGHT TTS ÉCHOUÉ : %s — vérifie edge-tts / "
-                     "la connexion Internet. Les épisodes radio resteront "
-                     "en mode texte.", last_tts_error)
+        logger.error("PREFLIGHT TTS ÉCHOUÉ : %s — ni edge-tts ni SAPI "
+                     "n'ont répondu.", last_tts_error)
     return tts_available
 
 

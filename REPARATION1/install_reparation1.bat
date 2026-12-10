@@ -60,18 +60,14 @@ if "%GIT_OK%"=="1" (
     )
 ) else (
     echo        Git absent : telechargement du ZIP via curl...
-    if not exist "%SUBDIR%\server.py" (
-        curl -L -o hal9000_r1.zip https://github.com/LaurentVoanhcool/wip-hal9000/archive/refs/heads/main.zip
-        if errorlevel 1 (
-            echo        [ERREUR] Telechargement impossible. Verifie la connexion ou installe Git.
-            pause & exit /b 1
-        )
-        powershell -NoProfile -Command "Expand-Archive -Path hal9000_r1.zip -DestinationPath hal9000_r1_zip -Force"
-        if exist "hal9000_r1_zip\wip-hal9000-main\%SUBDIR%" xcopy /E /I /Y "hal9000_r1_zip\wip-hal9000-main\%SUBDIR%" "%SUBDIR%\" >nul
-        del hal9000_r1.zip 2>nul
-    ) else (
-        echo        Scripts deja presents (relance Git pour les mises a jour auto).
+    curl -L -o hal9000_r1.zip https://github.com/LaurentVoanhcool/wip-hal9000/archive/refs/heads/main.zip
+    if errorlevel 1 (
+        echo        [ERREUR] Telechargement impossible. Verifie la connexion ou installe Git.
+        pause & exit /b 1
     )
+    powershell -NoProfile -Command "Expand-Archive -Path hal9000_r1.zip -DestinationPath hal9000_r1_zip -Force"
+    if exist "hal9000_r1_zip\wip-hal9000-main\%SUBDIR%" xcopy /E /I /Y "hal9000_r1_zip\wip-hal9000-main\%SUBDIR%" "%SUBDIR%\" >nul
+    del hal9000_r1.zip 2>nul
 )
 if not exist "%SUBDIR%\server.py" (
     echo        [ERREUR] Les scripts n'ont pas pu etre telecharges.
@@ -89,7 +85,7 @@ if not exist "venv\Scripts\python.exe" (
 )
 call venv\Scripts\activate.bat
 python -m pip install --upgrade pip --quiet
-python -m pip install --quiet -r requirements.txt
+python -m pip install --upgrade --quiet -r requirements.txt
 if errorlevel 1 (
     echo        [ERREUR] Installation des dependances echouee. Verifie la connexion.
     pause & exit /b 1
