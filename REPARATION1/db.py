@@ -88,6 +88,7 @@ def init_db() -> None:
         script       TEXT NOT NULL DEFAULT '',
         audio_url    TEXT,
         status       TEXT NOT NULL DEFAULT 'pending',
+        error        TEXT NOT NULL DEFAULT '',
         played_count INTEGER NOT NULL DEFAULT 0,
         last_played  REAL,
         created_at   REAL NOT NULL
@@ -119,6 +120,15 @@ def init_db() -> None:
         text       TEXT NOT NULL,
         audio_url  TEXT,
         status     TEXT NOT NULL DEFAULT 'pending',
+        error      TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS code_proposals (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        filename   TEXT NOT NULL,
+        summary    TEXT NOT NULL,
+        code_path  TEXT NOT NULL,
+        status     TEXT NOT NULL DEFAULT 'proposed',
         created_at REAL NOT NULL
     );
     """)
@@ -130,6 +140,14 @@ def init_db() -> None:
         """)
     except sqlite3.OperationalError:
         pass
+    for alter in (
+        "ALTER TABLE episodes ADD COLUMN error TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE birth_segments ADD COLUMN error TEXT NOT NULL DEFAULT ''",
+    ):
+        try:
+            c.execute(alter)
+        except sqlite3.OperationalError:
+            pass
     c.commit()
 
 

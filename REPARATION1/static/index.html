@@ -35,6 +35,7 @@
       <li class="nav-item"><a class="nav-link" data-tab="memory" href="#">Mémoire</a></li>
       <li class="nav-item"><a class="nav-link" data-tab="gallery" href="#">Galerie</a></li>
       <li class="nav-item"><a class="nav-link" data-tab="search" href="#">Recherche</a></li>
+      <li class="nav-item"><a class="nav-link" data-tab="bio" href="#">Biographie</a></li>
       <li class="nav-item"><a class="nav-link" data-tab="admin" href="#">Admin</a></li>
     </ul>
     <span id="health-dot" class="badge bg-success">·</span>
@@ -116,12 +117,27 @@
         <div class="card bg-light text-dark mb-3">
           <div class="card-header py-2">Tiroirs</div>
           <ul id="drawer-list" class="list-group list-group-flush"></ul>
+          <div class="card-body py-2 d-flex gap-1">
+            <input id="new-drawer-name" class="form-control form-control-sm"
+                   placeholder="Nouveau tiroir…">
+            <button id="new-drawer-btn" class="btn btn-dark btn-sm">+</button>
+          </div>
         </div>
         <div class="card bg-light text-dark">
           <div class="card-header py-2">IA maîtresse</div>
           <div class="card-body d-grid gap-2">
             <button id="memory-master" class="btn btn-dark btn-sm">Lancer une passe maîtresse</button>
             <div id="master-proposals" class="small"></div>
+          </div>
+        </div>
+        <div class="card bg-light text-dark mt-3">
+          <div class="card-header py-2">Parler à l'IA maîtresse</div>
+          <div class="card-body">
+            <div id="master-box" class="chat-box" style="height:200px"></div>
+            <div class="input-group input-group-sm mt-2">
+              <input id="master-input" class="form-control" placeholder="Améliorons le système…">
+              <button id="master-send" class="btn btn-dark">Envoyer</button>
+            </div>
           </div>
         </div>
       </div>
@@ -136,12 +152,61 @@
 
   <!-- ---------- ONGLET GALERIE ---------- -->
   <section id="tab-gallery" class="tab-pane d-none">
-    <div class="card bg-light text-dark">
-      <div class="card-header py-2 d-flex justify-content-between align-items-center">
-        <span>Galerie d'art générée</span>
-        <button id="gallery-gen" class="btn btn-dark btn-sm">Générer de nouvelles images</button>
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <span>Diaporama</span>
+            <div class="d-flex gap-1">
+              <button id="slide-prev" class="btn btn-sm btn-outline-dark">‹</button>
+              <button id="slide-toggle" class="btn btn-sm btn-dark">Pause</button>
+              <button id="slide-next" class="btn btn-sm btn-outline-dark">›</button>
+            </div>
+          </div>
+          <div class="card-body text-center">
+            <img id="slide-img" src="" alt="" class="img-fluid rounded" style="max-height:60vh">
+            <div id="slide-caption" class="small text-muted mt-2"></div>
+            <audio id="gallery-player" controls class="w-100 mt-2 d-none"></audio>
+          </div>
+        </div>
       </div>
-      <div id="gallery-grid" class="card-body deco-grid"></div>
+      <div class="col-lg-5">
+        <div class="card bg-light text-dark mb-3">
+          <div class="card-header py-2 d-flex justify-content-between">
+            <span>Toutes les œuvres</span>
+            <button id="gallery-gen" class="btn btn-dark btn-sm">Générer</button>
+          </div>
+          <div id="gallery-grid" class="card-body deco-grid"></div>
+        </div>
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2">Émission de la galerie</div>
+          <div class="card-body d-grid gap-2">
+            <button id="gallery-radio" class="btn btn-dark btn-sm">Générer et jouer l'émission d'art</button>
+            <div id="gallery-radio-status" class="small text-muted"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------- ONGLET BIOGRAPHIE ---------- -->
+  <section id="tab-bio" class="tab-pane d-none">
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2">Biographie de HAL 9000 R1</div>
+          <div class="card-body" id="bio-hal">Chargement…</div>
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2">Biographie de l'utilisateur</div>
+          <div class="card-body" id="bio-user">Chargement…</div>
+        </div>
+      </div>
+      <div class="col-12 text-center">
+        <button id="bio-regen" class="btn btn-dark btn-sm">Régénérer les biographies</button>
+      </div>
     </div>
   </section>
 
@@ -159,7 +224,8 @@
     <ul class="nav nav-pills mb-3">
       <li class="nav-item"><a class="nav-link active" data-admin="keys" href="#">Clés API</a></li>
       <li class="nav-item"><a class="nav-link" data-admin="images" href="#">Prompt maître images</a></li>
-      <li class="nav-item"><a class="nav-link" data-admin="wakeup" href="#">Réveil</a></li>
+      <li class="nav-item"><a class="nav-link" data-admin="wakeup" href="#">Naissance &amp; Réveil</a></li>
+      <li class="nav-item"><a class="nav-link" data-admin="ant" href="#">Fourmi (code)</a></li>
       <li class="nav-item"><a class="nav-link" data-admin="plugins" href="#">Plugins</a></li>
     </ul>
     <div id="admin-keys" class="admin-pane">
@@ -191,7 +257,7 @@
       </div>
     </div>
     <div id="admin-wakeup" class="admin-pane d-none">
-      <div class="card bg-light text-dark">
+      <div class="card bg-light text-dark mb-3">
         <div class="card-header py-2">Séquence de réveil (1 min au chargement)</div>
         <div class="card-body">
           <div class="form-check form-switch">
@@ -200,6 +266,36 @@
           </div>
           <button id="wakeup-save" class="btn btn-dark btn-sm mt-2">Enregistrer</button>
         </div>
+      </div>
+      <div class="card bg-light text-dark">
+        <div class="card-header py-2">Naissance (style Kubrick, ~3 min)</div>
+        <div class="card-body">
+          <p class="small text-muted mb-2">Rejouer la naissance régénère une nouvelle séquence à partir de ton profil actuel (mémoires incluses).</p>
+          <button id="birth-replay" class="btn btn-dark btn-sm">Rejouer la naissance</button>
+        </div>
+      </div>
+    </div>
+    <div id="admin-ant" class="admin-pane d-none">
+      <div class="card bg-light text-dark mb-3">
+        <div class="card-header py-2 d-flex justify-content-between">
+          <span>IA de base / IA expérimentale</span>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" id="ant-mode">
+            <label class="form-check-label small" for="ant-mode">IA expérimentale</label>
+          </div>
+        </div>
+        <div class="card-body small text-muted">
+          Le code source est dupliqué dans <code>data/experimental/</code>. La fourmi
+          (une clé API) améliore un fichier à la fois. Tu appliques ce que tu veux,
+          avec sauvegarde automatique dans <code>data/backups/</code>.
+        </div>
+      </div>
+      <div class="card bg-light text-dark">
+        <div class="card-header py-2 d-flex justify-content-between">
+          <span>Propositions de la fourmi</span>
+          <button id="ant-run" class="btn btn-dark btn-sm">Lancer une passe fourmi</button>
+        </div>
+        <ul id="ant-list" class="list-group list-group-flush"></ul>
       </div>
     </div>
     <div id="admin-plugins" class="admin-pane d-none">

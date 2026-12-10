@@ -49,24 +49,27 @@ async function showBirthForm() {
 async function playSequence(kind) {
   $("birth-play").classList.remove("d-none");
   const url = kind === "birth" ? "/api/birth/segments" : "/api/wakeup/segments";
-  await fetch(kind === "wakeup" ? "/api/wakeup/start" : "/api/birth/start-noop",
-              { method: "POST" }).catch(() => {});
+  if (kind === "wakeup") {
+    await fetch("/api/wakeup/start", { method: "POST" }).catch(() => {});
+  }
   let since = -1;
   const t0 = Date.now();
-  const timeout = kind === "birth" ? 240000 : 90000;
+  const timeout = kind === "birth" ? 600000 : 180000;
   while (Date.now() - t0 < timeout) {
-    const data = await (await fetch(`${url}?since=${since}`)).json();
+    let data;
+    try {
+      data = await (await fetch(`${url}?since=${since}`)).json();
+    } catch { await sleep(2000); continue; }
     for (const seg of data.segments) {
       since = Math.max(since, seg.seq);
       $("birth-subtitle").textContent = seg.text;
       if (seg.audio_url) {
-        await playUrl(seg.audio_url).catch(() => sleep(2500));
+        await playUrl(seg.audio_url).catch(() => sleep(3000));
       } else {
-        await sleep(2600);
+        await sleep(3000);
       }
     }
-    if (data.done && !data.segments.length && since >= 0) break;
-    if (data.done && since < 0) break;
+    if (data.done && since >= 0) break;
     await sleep(1500);
   }
   $("birth-play").classList.add("d-none");
@@ -202,18 +205,52 @@ async function radioNext() {
 
 async function loadPlaylist() {
   const { episodes } = await (await fetch("/api/radio/playlist")).json();
-  $("radio-playlist").innerHTML = episodes.map((e) => `
-    <li class="list-group-item d-flex justify-content-between align-items-center">
-      <div><strong>${e.title}</strong>
+  $("radio-playlist").innerHTML = episodes.map((e) => {
+    let badge = "";
+    if (e.status === "text_only") badge =
+      '<span class="badge bg-warning text-dark" title="'
+      + (e.error || "") + '">texte seul</span>';
+    if (e.status === "failed") badge =
+      '<span class="badge bg-danger" title="' + (e.error || "")
+      + '">échec</span>';
+    const retry = e.status !== "done"
+      ? `<button class="btn btn-sm btn-outline-dark" onclick="retryEpisode(${e.id})">↻</button>` : "";
+    const play = e.audio_url
+      ? `<button class="btn btn-sm btn-outline-dark" onclick="playUrl('${e.audio_url}')">▶</button>` : "";
+    const read = e.script
+      ? `<button class="btn btn-sm btn-outline-dark" title="Lire le script" onclick="showScript(${e.id})">📄</button>` : "";
+    return `<li class="list-group-item d-flex justify-content-between align-items-center">
+      <div><strong>${e.title}</strong> ${badge}
         <div class="small">${e.category} · joué ${e.played_count}×</div></div>
-      ${e.audio_url
-        ? `<button class="btn btn-sm btn-outline-dark"
-             onclick="playUrl('${e.audio_url}')">▶</button>` : ""}
-    </li>`).join("");
+      <div class="d-flex gap-1">${play}${read}${retry}</div>
+    </li>`;
+  }).join("");
   const stats = await (await fetch("/api/radio/stats")).json();
-  $("radio-stats").textContent =
-    `${stats.total} épisodes (${JSON.stringify(stats.by_status)})`;
+  let msg = `${stats.total} épisodes (${JSON.stringify(stats.by_status)})`;
+  if (stats.tts_available === false) {
+    msg += ` — TTS INDISPONIBLE : ${stats.tts_error}`;
+  }
+  $("radio-stats").textContent = msg;
 }
+
+async function retryEpisode(id) {
+  await fetch("/api/radio/retry", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  });
+  loadPlaylist();
+}
+
+async function showScript(id) {
+  const { episodes } = await (await fetch("/api/radio/playlist")).json();
+  const ep = episodes.find((e) => e.id === id);
+  if (ep) alert(ep.script);
+}
+
+window.showScript = showScript;
+window.retryEpisode = retryEpisode;
+window.playUrl = playUrl;
 
 async function loadRadioConfig() {
   const cfg = await (await fetch("/api/radio/config")).json();
@@ -255,6 +292,47 @@ async function runMaster() {
   loadDrawers();
 }
 
+function masterMsg(role, text) {
+  const div = document.createElement("div");
+  div.className = `msg ${role === "user" ? "user" : "assistant"}`;
+  div.innerHTML = `<div class="bubble"></div>`;
+  div.querySelector(".bubble").textContent = text;
+  $("master-box").appendChild(div);
+  $("master-box").scrollTop = $("master-box").scrollHeight;
+}
+
+async function loadMasterChat() {
+  const { history } = await (await fetch("/api/master/chat")).json();
+  $("master-box").innerHTML = "";
+  history.forEach((m) => masterMsg(m.role, m.content));
+}
+
+async function sendMaster() {
+  const text = $("master-input").value.trim();
+  if (!text) return;
+  $("master-input").value = "";
+  masterMsg("user", text);
+  const r = await (await fetch("/api/master/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  })).json();
+  masterMsg("assistant", r.reply || "…");
+  loadDrawers();
+}
+
+async function createDrawer() {
+  const name = $("new-drawer-name").value.trim();
+  if (!name) return;
+  await fetch("/api/memory/drawer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  $("new-drawer-name").value = "";
+  loadDrawers();
+}
+
 /* ============================ IMAGES / GALERIE ============================ */
 
 async function loadDeco() {
@@ -265,8 +343,78 @@ async function loadDeco() {
 
 async function loadGallery() {
   const { images } = await (await fetch("/api/gallery")).json();
-  $("gallery-grid").innerHTML = images.map((i) =>
-    `<img src="${i.url}" title="${i.prompt.replace(/"/g, "&quot;")}">`).join("");
+  window._galleryImages = images;
+  $("gallery-grid").innerHTML = images.map((i, idx) =>
+    `<img src="${i.url}" style="cursor:pointer"
+      onclick="showSlide(${idx})"
+      title="${i.prompt.replace(/"/g, "&quot;")}">`).join("");
+  if (images.length && !window._slideTimer) startSlideshow();
+}
+
+let slideIdx = 0;
+let slidePlaying = true;
+
+function showSlide(idx) {
+  const images = window._galleryImages || [];
+  if (!images.length) return;
+  slideIdx = (idx + images.length) % images.length;
+  const img = images[slideIdx];
+  $("slide-img").src = img.url;
+  $("slide-caption").textContent = img.prompt;
+}
+
+function startSlideshow() {
+  stopSlideshow();
+  slidePlaying = true;
+  $("slide-toggle").textContent = "Pause";
+  window._slideTimer = setInterval(() => {
+    if (slidePlaying) showSlide(slideIdx + 1);
+  }, 4000);
+}
+
+function stopSlideshow() {
+  if (window._slideTimer) clearInterval(window._slideTimer);
+  window._slideTimer = null;
+}
+
+async function galleryRadio() {
+  $("gallery-radio-status").textContent =
+    "Génération de l'émission d'art en cours (1-2 min, BULK)…";
+  const r = await (await fetch("/api/gallery/radio", { method: "POST" })).json();
+  if (!r.episode_id) {
+    $("gallery-radio-status").textContent =
+      "Échec : aucune image ou clé indisponible.";
+    return;
+  }
+  $("gallery-radio-status").textContent =
+    "Émission générée — lecture… (audio dispo dans l'onglet Radio)";
+  for (let i = 0; i < 30; i++) {
+    const { episodes } = await (await fetch("/api/radio/playlist")).json();
+    const ep = episodes.find((e) => e.id === r.episode_id);
+    if (ep && ep.audio_url) {
+      $("gallery-player").classList.remove("d-none");
+      $("gallery-player").src = ep.audio_url;
+      $("gallery-player").play().catch(() => {});
+      $("gallery-radio-status").textContent = "Lecture de l'émission 🎙";
+      return;
+    }
+    if (ep && ep.status === "text_only") {
+      $("gallery-radio-status").textContent =
+        `TTS indisponible — script : ${ep.script.slice(0, 200)}…`;
+      return;
+    }
+    await sleep(4000);
+  }
+}
+
+async function loadBiography(regen = false) {
+  $("bio-hal").textContent = regen ? "Régénération…" : "Chargement…";
+  $("bio-user").textContent = "…";
+  const r = await (await fetch(`/api/biography?regenerate=${regen}`)).json();
+  const toHtml = (t) => (t || "").split(/\n\n|\n/)
+    .map((p) => `<p>${p}</p>`).join("");
+  $("bio-hal").innerHTML = toHtml(r.hal);
+  $("bio-user").innerHTML = toHtml(r.user);
 }
 
 /* ============================ RECHERCHE ============================ */
@@ -321,6 +469,35 @@ async function loadWakeupConfig() {
   $("wakeup-enabled").checked = !!cfg.wakeup_enabled;
 }
 
+async function loadAnt() {
+  const { proposals, mode } = await (await fetch("/api/ant/proposals")).json();
+  $("ant-mode").checked = mode === "experimental";
+  $("ant-list").innerHTML = proposals.map((p) => `
+    <li class="list-group-item">
+      <strong>${p.filename}</strong>
+      <span class="badge bg-${p.status === "applied" ? "success" : "secondary"}">${p.status}</span>
+      <div class="small">${p.summary}</div>
+      ${p.status === "proposed"
+        ? `<button class="btn btn-sm btn-dark mt-1"
+            onclick="applyProposal(${p.id})">Appliquer (swap)</button>` : ""}
+    </li>`).join("") || "<li class='list-group-item'>Aucune proposition — lance une passe fourmi.</li>";
+}
+
+async function applyProposal(id) {
+  const r = await (await fetch("/api/ant/apply", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }),
+  })).json();
+  alert(r.applied
+    ? `Appliqué : ${r.applied}\nSauvegarde : ${r.backup}\n${r.note}`
+    : `Erreur : ${r.error}`);
+  loadAnt();
+}
+
+window.applyProposal = applyProposal;
+window.showSlide = showSlide;
+
 async function saveWakeupConfig() {
   await fetch("/api/birth/config", {
     method: "POST",
@@ -356,9 +533,10 @@ function switchTab(name) {
   document.querySelectorAll("[data-tab]").forEach((a) =>
     a.classList.toggle("active", a.dataset.tab === name));
   if (name === "radio") { loadPlaylist(); loadRadioConfig(); }
-  if (name === "memory") { loadDrawers(); }
+  if (name === "memory") { loadDrawers(); loadMasterChat(); }
   if (name === "gallery") { loadGallery(); }
-  if (name === "admin") { loadKeys(); loadImagesConfig(); loadWakeupConfig(); loadPlugins(); }
+  if (name === "bio") { loadBiography(); }
+  if (name === "admin") { loadKeys(); loadImagesConfig(); loadWakeupConfig(); loadPlugins(); loadAnt(); }
 }
 
 document.querySelectorAll("[data-tab]").forEach((a) => {
@@ -407,6 +585,42 @@ $("radio-cleanup").onclick = async () => {
   loadPlaylist();
 };
 $("memory-master").onclick = runMaster;
+$("master-send").onclick = sendMaster;
+$("master-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") sendMaster();
+});
+$("new-drawer-btn").onclick = createDrawer;
+$("gallery-radio").onclick = galleryRadio;
+$("slide-prev").onclick = () => showSlide(slideIdx - 1);
+$("slide-next").onclick = () => showSlide(slideIdx + 1);
+$("slide-toggle").onclick = () => {
+  slidePlaying = !slidePlaying;
+  $("slide-toggle").textContent = slidePlaying ? "Pause" : "Lecture";
+};
+$("bio-regen").onclick = () => loadBiography(true);
+$("birth-replay").onclick = async () => {
+  await fetch("/api/birth/replay", { method: "POST" });
+  localStorage.setItem("hal_installed", "0");
+  location.reload();
+};
+$("ant-run").onclick = async () => {
+  $("ant-run").textContent = "La fourmi travaille…";
+  const r = await (await fetch("/api/ant/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  })).json();
+  $("ant-run").textContent = "Lancer une passe fourmi";
+  if (r.error) alert("Fourmi : " + r.error);
+  loadAnt();
+};
+$("ant-mode").onchange = async () => {
+  await fetch("/api/ant/mode", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ mode: $("ant-mode").checked ? "experimental" : "base" }),
+  });
+};
 $("gallery-gen").onclick = async () => {
   await fetch("/api/images/generate", {
     method: "POST",

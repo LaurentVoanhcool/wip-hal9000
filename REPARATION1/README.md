@@ -45,7 +45,8 @@ Le `.bat` télécharge/installe tout de façon idempotente :
 | `radio.py` | Radio contextuelle : épisodes homme/femme en BULK + **dialogue d'attente** segment par segment |
 | `imaging.py` | Images bulk liées au contexte + prompt maître + galerie d'art |
 | `birth.py` | Naissance (~3 min, style Kubrick 2001, mélange HAL + données du formulaire) et réveil (~1 min, désactivable) |
-| `voice.py` | edge-tts (Henri/Denise), concat ffmpeg/binaire, transcription faster-whisper |
+| `voice.py` | edge-tts (Henri/Denise), concat ffmpeg/binaire, transcription faster-whisper, preflight TTS + erreurs visibles |
+| `improve.py` | **La fourmi** : duplication du code dans `data/experimental/`, améliorations par clé API (validées AST), swap IA de base ↔ expérimentale, backups dans `data/backups/` |
 | `static/` | UI Bootstrap CDN : écran vert foncé → formulaire blanc texte noir → chat clair texte noir, onglets |
 | `plugins/` | Espace plugins (validation AST, hook `on_message`) |
 
@@ -62,8 +63,24 @@ Le `.bat` télécharge/installe tout de façon idempotente :
 - **Galerie** : toutes les images générées pendant le chat (déco du site).
 - **Recherche** : FTS5 sur tous les audios (avec leur texte), messages,
   mémoires, épisodes et images.
+- **Mémoire** : tiroirs par défaut **+ tiroirs manuels illimités**,
+  passe de l'IA maîtresse et **dialogue direct avec l'IA maîtresse**
+  (chaque interaction nourrit le système).
+- **Galerie** : diaporama automatique + **émission radio d'art** générée
+  à partir des images.
+- **Biographie** : biographie de HAL (souvenirs 'soi') et de
+  l'utilisateur (formulaire + tiroir 'profil'), régénérable.
 - **Admin** : statut du pool de clés (masqué), prompt maître images,
-  activation/désactivation du réveil, plugins.
+  activation/désactivation du réveil, **rejouer la naissance**,
+  **la fourmi** (propositions de code, swap base/expérimentale), plugins.
+
+## Robustesse radio / TTS
+
+- Preflight TTS au démarrage ; état et erreur exposés dans `/api/health`
+  et l'onglet Radio.
+- Si le TTS échoue, l'épisode passe en `text_only` (script conservé,
+  rejouable via le bouton ↻) au lieu d'être perdu.
+- Parsing du dialogue tolérant (markdown, puces, tirets).
 
 ## Séquence de démarrage
 

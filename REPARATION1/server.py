@@ -18,6 +18,7 @@ import asyncio
 import ast
 import importlib.util
 import io
+import json
 import logging
 import time
 import uuid
@@ -30,6 +31,7 @@ from fastapi.staticfiles import StaticFiles
 import birth
 import db
 import imaging
+import improve
 import memory
 import radio
 import voice
@@ -136,6 +138,19 @@ CHAT_SYSTEM = (
 )
 
 
+def _system_prompt() -> str:
+    system = CHAT_SYSTEM
+    if improve.get_mode() == "experimental":
+        notes = db.get_config("ant_notes", "")
+        system += (
+            "\n\nMODE EXPÉRIMENTAL : tu es la version améliorée par la "
+            "petite fourmi. Sois plus proactif : propose des idées, des "
+            "annexes, des créations croisées.\nAMÉLIORATIONS APPLIQUÉES :\n"
+            + (notes or "(aucune)")
+        )
+    return system
+
+
 def _chat_context() -> str:
     rows = db.db().execute(
         "SELECT role, content FROM chat_log ORDER BY id DESC LIMIT 10"
@@ -159,7 +174,7 @@ async def chat_reply(user_text: str, channel: str = "text") -> str:
     _log_chat("user", user_text, channel)
     await run_plugin_hook("on_message", "user", user_text)
     reply = await call_llm(
-        f"{CHAT_SYSTEM}\n\n{_chat_context()}",
+        f"{_system_prompt()}\n\n{_chat_context()}",
         user_text, priority=PRIORITY_URGENT, temperature=0.85,
         max_tokens=900,
     ) or "Je suis momentanément hors ligne — mes clés respirent, réessaie."
@@ -341,6 +356,16 @@ async def birth_set_config(req: dict):
     return birth.save_config(req or {})
 
 
+@app.post("/api/birth/replay")
+async def birth_replay():
+    return birth.replay_birth()
+
+
+@app.get("/api/biography")
+async def biography(regenerate: bool = False):
+    return await birth.biography(regenerate=regenerate)
+
+
 # ---------------------------------------------------------------------------
 # Radio
 # ---------------------------------------------------------------------------
@@ -381,6 +406,17 @@ async def radio_cleanup():
     return {"removed": await radio.cleanup()}
 
 
+@app.post("/api/radio/retry")
+async def radio_retry(req: dict):
+    ok = await radio.retry_episode(int((req or {}).get("id", 0)))
+    return {"ok": ok}
+
+
+@app.post("/api/gallery/radio")
+async def gallery_radio():
+    return await radio.generate_gallery_episode() or {"episode_id": None}
+
+
 # ---------------------------------------------------------------------------
 # Mémoire
 # ---------------------------------------------------------------------------
@@ -388,7 +424,30 @@ async def radio_cleanup():
 @app.get("/api/memory/drawers")
 async def memory_drawers():
     return {"drawers": memory.list_drawers(),
-            "default": memory.DEFAULT_DRAWERS}
+            "default": memory.DEFAULT_DRAWERS,
+            "custom": memory.custom_drawers()}
+
+
+@app.post("/api/memory/drawer")
+async def memory_create_drawer(req: dict):
+    return memory.create_drawer((req or {}).get("name", ""))
+
+
+@app.get("/api/master/chat")
+async def master_chat_history():
+    try:
+        history = json.loads(db.get_config("master_chat", "[]"))
+    except (ValueError, TypeError):
+        history = []
+    return {"history": history[-20:]}
+
+
+@app.post("/api/master/chat")
+async def master_chat(req: dict):
+    text = (req or {}).get("text", "").strip()
+    if not text:
+        return JSONResponse({"error": "texte vide"}, status_code=400)
+    return {"reply": await memory.master_chat(text)}
 
 
 @app.get("/api/memory")
@@ -480,7 +539,36 @@ async def api_health():
         "keys_total": keys["total"],
         "episodes": radio.stats(),
         "plugins": len(_plugins),
+        "tts_available": voice.tts_available,
+        "tts_error": voice.last_tts_error,
+        "ia_mode": improve.get_mode(),
     }
+
+
+@app.post("/api/ant/run")
+async def ant_run(req: dict):
+    return await improve.run_ant((req or {}).get("filename"))
+
+
+@app.get("/api/ant/proposals")
+async def ant_proposals():
+    return {"proposals": improve.list_proposals(),
+            "mode": improve.get_mode()}
+
+
+@app.post("/api/ant/apply")
+async def ant_apply(req: dict):
+    return improve.apply_proposal(int((req or {}).get("id", 0)))
+
+
+@app.post("/api/ant/mode")
+async def ant_mode(req: dict):
+    return improve.set_mode((req or {}).get("mode", "base"))
+
+
+@app.post("/api/ant/duplicate")
+async def ant_duplicate():
+    return {"copied": improve.duplicate_sources()}
 
 
 @app.get("/api/plugins")
@@ -521,7 +609,9 @@ load_plugins()
 
 @app.on_event("startup")
 async def startup() -> None:
+    improve.duplicate_sources()
     asyncio.create_task(radio.radio_loop())
+    asyncio.create_task(voice.preflight_tts())
     logger.info("HAL 9000 R1 démarré — http://127.0.0.1:8000")
 
 

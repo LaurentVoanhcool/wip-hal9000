@@ -6,6 +6,11 @@ voice.py — Voix de HAL 9000 R1.
     - concat    : ffmpeg concat demuxer si dispo, sinon concat binaire mp3,
     - transcription : faster-whisper small int8 CPU (webm du navigateur).
 
+Robustesse :
+    - chaque synthèse est retentée une fois, et la dernière erreur TTS est
+      mémorisée (`last_tts_error`) pour être affichée dans l'admin,
+    - `preflight_tts()` teste le TTS au démarrage (résultat dans /api/health).
+
 Tout audio produit est enregistré dans audio_records (texte + URL) pour la
 recherche intelligente.
 """
@@ -33,9 +38,18 @@ DEFAULT_VOICES = {
     "voice_hall": "fr-FR-DeniseNeural",
 }
 
+last_tts_error: str = ""
+tts_available: bool | None = None
+
+
+def _tts_fail(exc: Exception) -> None:
+    global last_tts_error
+    last_tts_error = f"{type(exc).__name__}: {exc}"[:300]
+    logger.warning("TTS échoué : %s", last_tts_error)
+
 
 def clean_speak(text: str) -> str:
-    return re.sub(r"[*_`#>]", "", text or "").strip()
+    return re.sub(r"[*_`#>|]", "", text or "").strip()
 
 
 def _register_audio(text: str, url: str, kind: str, ref: str = "") -> None:
@@ -48,6 +62,29 @@ def _register_audio(text: str, url: str, kind: str, ref: str = "") -> None:
     db.fts_index(ref=ref or f"a{url}", kind="audio", title=kind, body=text)
 
 
+async def _tts_one(text: str, voice: str, out: Path) -> bool:
+    try:
+        import edge_tts
+    except ImportError as exc:
+        _tts_fail(exc)
+        return False
+    for attempt in (1, 2):
+        try:
+            communicate = edge_tts.Communicate(text, voice=voice)
+            await communicate.save(str(out))
+            if out.exists() and out.stat().st_size > 256:
+                global tts_available
+                tts_available = True
+                return True
+            raise RuntimeError("fichier audio vide ou absent")
+        except Exception as exc:
+            _tts_fail(exc)
+            if attempt == 2:
+                return False
+            await asyncio.sleep(1.5)
+    return False
+
+
 async def synthesize(text: str, voice: str | None = None,
                      rate: str = "+0%", kind: str = "tts",
                      ref: str = "") -> Path | None:
@@ -57,22 +94,10 @@ async def synthesize(text: str, voice: str | None = None,
     voices = {**DEFAULT_VOICES,
               **db.get_json_config("voice_config", DEFAULT_VOICES)}
     voice = voice or voices.get("voice_hall", "fr-FR-DeniseNeural")
-    try:
-        import edge_tts
-    except ImportError:
-        logger.error("edge-tts non installé.")
-        return None
     out = AUDIO_TTS_DIR / f"tts_{int(time.time())}_{uuid.uuid4().hex[:8]}.mp3"
-    try:
-        communicate = edge_tts.Communicate(text, voice=voice, rate=rate)
-        await communicate.save(str(out))
-    except Exception as exc:
-        logger.warning("TTS échoué : %s", exc)
+    if not await _tts_one(text, voice, out):
         return None
-    if not out.exists() or out.stat().st_size < 256:
-        return None
-    url = f"/audio_tts/{out.name}"
-    _register_audio(text, url, kind, ref)
+    _register_audio(text, f"/audio_tts/{out.name}", kind, ref)
     return out
 
 
@@ -81,6 +106,7 @@ async def synthesize_many(texts: list[tuple[str, str]],
     """Synthétise une liste (speaker, texte) et retourne les mp3 dans l'ordre."""
     voices = {**DEFAULT_VOICES,
               **db.get_json_config("voice_config", DEFAULT_VOICES)}
+    out_dir.mkdir(parents=True, exist_ok=True)
     paths: list[Path] = []
     for i, (speaker, text) in enumerate(texts):
         clean = clean_speak(text)
@@ -91,14 +117,8 @@ async def synthesize_many(texts: list[tuple[str, str]],
             else "voice_female"
         )
         out = out_dir / f"seg_{i:03d}_{uuid.uuid4().hex[:6]}.mp3"
-        try:
-            import edge_tts
-            communicate = edge_tts.Communicate(clean, voice=voice)
-            await communicate.save(str(out))
-            if out.exists() and out.stat().st_size > 256:
-                paths.append(out)
-        except Exception as exc:
-            logger.warning("Segment %d TTS échoué : %s", i, exc)
+        if await _tts_one(clean, voice, out):
+            paths.append(out)
     return paths
 
 
@@ -135,6 +155,19 @@ async def concat(paths: list[Path], out: Path) -> bool:
     except OSError as exc:
         logger.warning("Concat binaire échoué : %s", exc)
         return False
+
+
+async def preflight_tts() -> bool:
+    """Teste le TTS une fois au démarrage ; résultat exposé via /api/health."""
+    global tts_available
+    path = await synthesize("Test de voix.", kind="preflight",
+                            ref="preflight")
+    tts_available = path is not None
+    if not tts_available:
+        logger.error("PREFLIGHT TTS ÉCHOUÉ : %s — vérifie edge-tts / "
+                     "la connexion Internet. Les épisodes radio resteront "
+                     "en mode texte.", last_tts_error)
+    return tts_available
 
 
 _whisper = None
