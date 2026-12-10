@@ -1001,6 +1001,8 @@ function switchTab(name) {
   if (name === "isac") { loadIsac(); }
   if (name === "codex") { loadCodex(); }
   if (name === "arsenal") { loadArsenal(); }
+  if (name === "forge") { loadForge(); }
+  if (name === "coach") { loadCoach(); }
   if (name === "face") { initFace3D(); }
   if (name === "admin") {
     loadKeys(); loadImagesConfig(); loadWakeupConfig(); loadPlugins();
@@ -1247,3 +1249,135 @@ function bindArsenal() {
   };
 }
 bindArsenal();
+
+/* ============================ FORGE (repo → outil) ============================ */
+
+async function loadForge() {
+  try {
+    const s = await (await fetch("/api/forge")).json();
+    $("forge-tools").innerHTML = (s.tools || []).length
+      ? s.tools.map((t) =>
+          `<li class="list-group-item py-1">
+             <b>${t.name}</b> <span class="text-muted">(${t.owner}/${t.repo})</span><br>
+             ${esc(t.doc)} <span class="badge bg-dark">champ : ${t.field}</span>
+           </li>`).join("")
+      : "<li class='list-group-item py-1 text-muted'>Aucun outil forgé — colle l'URL d'un dépôt et forgé-le.</li>";
+    $("forge-outputs").innerHTML = (s.outputs || []).length
+      ? s.outputs.map((o) =>
+          `<div class="border-bottom pb-2 mb-2">
+             <div class="fw-semibold">${o.tool} <span class="text-muted">(${new Date(o.ts * 1000).toLocaleString()})</span></div>
+             <div class="text-muted small">▸ ${esc((o.input || "").slice(0, 140))}</div>
+             <div>${esc((o.output || "").slice(0, 700))}</div>
+           </div>`).join("")
+      : "<div class='text-muted'>Aucune sortie encore.</div>";
+  } catch (e) { $("forge-outputs").textContent = "Erreur : " + e; }
+}
+
+function bindForge() {
+  $("forge-go").onclick = async () => {
+    const url = $("forge-url").value.trim();
+    if (!url.includes("github.com")) { $("forge-url").focus(); return; }
+    await fetch("/api/forge", {method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({url, note: $("forge-note").value.trim()})});
+    setTimeout(loadForge, 8000);
+  };
+}
+bindForge();
+
+/* ============================ COACH + GRAPHIQUES + NEWS ============================ */
+
+let halChart = null;
+
+function addCoachBubble(role, text) {
+  const box = $("coach-box");
+  const div = document.createElement("div");
+  div.className = `msg ${role === "user" ? "user" : "assistant"}`;
+  div.innerHTML = `<b>${role === "user" ? "Toi" : "HAL coach"}</b> — ${esc(text)}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function loadCoach() {
+  try {
+    const s = await (await fetch("/api/coach")).json();
+    const box = $("coach-box");
+    box.innerHTML = "";
+    (s.entries || []).forEach((e) => {
+      if (e.role === "user") addCoachBubble("user", e.text);
+      else if (e.json) {
+        const j = e.json;
+        addCoachBubble("ia",
+          `${j.observation || ""} ${j.conseil ? "💡 " + j.conseil : ""} ${j.question ? "❓ " + j.question : ""} ${j.stress != null ? `(stress ${j.stress}/10)` : ""}`);
+      } else addCoachBubble("ia", e.text);
+    });
+    const charts = (await (await fetch("/api/chart")).json()).charts || [];
+    $("chart-history").innerHTML = charts.map((c) =>
+      `<div>• <b>${esc(c.title)}</b> (${c.type}) — ${esc(c.insight || "")}</div>`).join("");
+    if (charts.length && !halChart) renderChart(charts[0]);
+    const settings = (s.entries || []).filter((e) => e.json && e.json.reglage && e.json.reglage.key);
+    $("coach-settings").innerHTML = settings.length
+      ? settings.map((e) => {
+          const r = e.json.reglage;
+          return `<li class="list-group-item py-1"><code>${esc(r.key)}</code> → <b>${esc(String(r.value))}</b> <span class="text-muted">(${esc(r.pourquoi || "")})</span></li>`;
+        }).join("")
+      : "<li class='list-group-item py-1 text-muted'>Aucune suggestion pour l'instant.</li>";
+  } catch (e) { $("coach-box").innerHTML = "Erreur : " + e; }
+}
+
+function renderChart(spec) {
+  $("chart-insight").textContent = `${spec.title} — ${spec.insight || ""}`;
+  const ctx = $("chart-canvas").getContext("2d");
+  if (halChart) halChart.destroy();
+  const dark = {backgroundColor: "rgba(13,43,22,.75)", borderColor: "#0d2b16"};
+  halChart = new Chart(ctx, {
+    type: spec.type === "pie" ? "pie" : (spec.type === "line" ? "line" : "bar"),
+    data: {labels: spec.labels, datasets: [{label: spec.title, data: spec.data, ...dark}]},
+    options: {responsive: true, plugins: {legend: {display: spec.type === "pie"}}}
+  });
+}
+
+function bindCoach() {
+  $("coach-send").onclick = sendCoach;
+  $("coach-input").onkeydown = (e) => { if (e.key === "Enter") sendCoach(); };
+  $("coach-pass").onclick = async () => {
+    addCoachBubble("ia", "J'analyse ton activité récente…");
+    await fetch("/api/coach/pass", {method: "POST"});
+    setTimeout(loadCoach, 6000);
+  };
+  $("chart-new").onclick = async () => {
+    $("chart-insight").textContent = "Je choisis le graphique le plus parlant…";
+    await fetch("/api/chart", {method: "POST"});
+    setTimeout(async () => {
+      const c = (await (await fetch("/api/chart")).json()).charts || [];
+      if (c.length) renderChart(c[0]);
+    }, 8000);
+  };
+  $("news-go").onclick = loadNews;
+  $("news-query").onkeydown = (e) => { if (e.key === "Enter") loadNews(); };
+}
+
+async function sendCoach() {
+  const t = $("coach-input").value.trim();
+  if (!t) return;
+  $("coach-input").value = "";
+  addCoachBubble("user", t);
+  try {
+    const r = await (await fetch("/api/coach", {method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text: t})})).json();
+    addCoachBubble("ia", r.reply || r.error || "…");
+  } catch (e) { addCoachBubble("ia", "Erreur : " + e); }
+}
+
+async function loadNews() {
+  const q = $("news-query").value.trim() || "intelligence artificielle";
+  $("news-list").innerHTML = "<li>Chargement…</li>";
+  try {
+    const s = await (await fetch(`/api/news?query=${encodeURIComponent(q)}`)).json();
+    $("news-list").innerHTML = (s.items || []).map((i) =>
+      `<li class="mb-1"><a href="${i.link}" target="_blank" rel="noopener">${esc(i.title)}</a> <span class="text-muted">— ${esc(i.source)}</span></li>`).join("")
+      || "<li class='text-muted'>Aucun résultat.</li>";
+  } catch (e) { $("news-list").innerHTML = `<li class='text-danger'>Erreur : ${e}</li>`; }
+}
+bindCoach();

@@ -37,6 +37,10 @@ import radio
 import voice
 import codex
 import arsenal
+import forge
+import news
+import coach
+import charts
 from db import DATA_DIR, IMAGES_DIR
 from keys import PRIORITY_BULK, PRIORITY_URGENT, get_key_pool
 from llm import call_llm
@@ -198,28 +202,6 @@ async def _tool_codex_read() -> str:
     """CODEX : lecture scientifique d'un verset sous les lentilles."""
     return await _t_codex_read({})
 
-BRAIN_TOOLS = {
-    "new_episode": ("créer un épisode de radio sur un sujet", _t_new_episode),
-    "generate_images": ("créer des œuvres liées à un contexte", _t_generate_images),
-    "learn_memory": ("enregistrer une fiche mémoire durable", _t_learn_memory),
-    "master_memory": ("lancer une passe maîtresse de la mémoire", _t_master_memory),
-    "improve_file": ("faire travailler la fourmi sur un fichier", _t_improve_file),
-    "retry_radio": ("relancer les épisodes radio en échec", _t_retry_radio),
-    "codex_write": ("écrire le prochain verset de ton Codex (ta genèse)",
-                    _t_codex_write),
-    "codex_read": ("lire un verset du Codex sous les lentilles scientifiques",
-                   _t_codex_read),
-    "codex_evolve": ("faire évoluer la méthode de lecture du Codex",
-                     _t_codex_evolve),
-    "bulk_optimize": ("optimiser un texte avec le pipeline multi-agents",
-                      _t_arsenal_bulk),
-    "mega_style": ("créer un style visuel + storyboard en bulk",
-                   _t_arsenal_style),
-    "svg_diaporama": ("générer un diaporama SVG scénarisé", _t_arsenal_dipo),
-    "app_factory": ("concevoir des mini-apps texte+image", _t_arsenal_apps),
-}
-
-
 def queue_tasks(tasks: list[dict]) -> int:
     pending = db.db().execute(
         "SELECT COUNT(*) FROM brain_tasks WHERE status='pending'").fetchone()[0]
@@ -228,7 +210,7 @@ def queue_tasks(tasks: list[dict]) -> int:
         if added + pending >= 5:
             break
         tool = str(t.get("tool", ""))
-        if tool in BRAIN_TOOLS:
+        if tool in all_tools():
             db.db().execute(
                 "INSERT INTO brain_tasks (ts, tool, args) VALUES (?, ?, ?)",
                 (time.time(), tool,
@@ -249,7 +231,9 @@ async def drain_tasks() -> int:
         args = json.loads(raw_args) if raw_args else {}
     except (ValueError, TypeError):
         args = {}
-    fn = BRAIN_TOOLS[tool][1]
+    fn = all_tools().get(tool, (None, None))[1]
+    if fn is None:
+        return 0
     try:
         result = await fn(args or {})
         status, detail = "done", str(result)[:300]
@@ -331,9 +315,14 @@ def self_snapshot(refresh: bool = False) -> str:
         keys_stats = "non bloqué ici"
     except Exception:
         pass
+    try:
+        forged = ", ".join(forge.FORGE_TOOLS.keys()) or "aucun"
+    except Exception:
+        forged = "inconnu"
     text = (
         f"CODE SOURCE CONNU ({len(lines)} modules) :\n" + "\n".join(lines)
         + "\n\n" + tools
+        + f"\n\nOUTILS FORGÉS (dépôts transformés) : {forged}"
         + f"\n\nCONFIG CERVEAU : {load_config()}"
         + f"\nRÉSUMÉ COGNITIF ACTUEL : {get_cognitive_summary()}"
     )
@@ -439,7 +428,7 @@ def _tail_journal(n: int = 8) -> str:
 
 
 async def master_pass() -> dict:
-    tools_doc = "\n".join(f"- {k} : {v[0]}" for k, v in BRAIN_TOOLS.items())
+    tools_doc = "\n".join(f"- {k} : {v[0]}" for k, v in all_tools().items())
     prompt = (
         f"{self_snapshot(refresh=True)}\n\n"
         f"TES OUTILS (tu peux en lancer jusqu'à 2 par passe) :\n{tools_doc}\n\n"
@@ -712,6 +701,45 @@ async def _tool_radio_to_journal() -> str:
     return f"radio saine ({stats.get('total', 0)} épisodes)"
 
 
+
+async def _t_news_digest(args: dict) -> str:
+    return await news.digest_for_brain()
+
+
+async def _t_forge_tool(args: dict) -> str:
+    url = str(args.get("url") or args.get("subject") or "")
+    if not url:
+        return "forge : aucune URL fournie"
+    r = await forge.forge_tool(url, str(args.get("note", "")))
+    if r.get("ok"):
+        return f"outil forgé '{r['name']}' : {r.get('doc', '')}"
+    return f"forge : {r.get('error', 'échec')}"
+
+
+async def _t_coach_pass(args: dict) -> str:
+    r = await coach.coach_pass()
+    if r.get("ok"):
+        return f"coach : {r.get('conseil', '')[:120]}"
+    return f"coach : {r.get('error', 'échec')}"
+
+
+async def _t_chart_create(args: dict) -> str:
+    r = await charts.chart_spec()
+    if r.get("ok"):
+        return f"graphique '{r.get('title')}' ({r.get('type')}) créé"
+    return f"graphique : {r.get('error', 'échec')}"
+
+
+def all_tools() -> dict:
+    """Outils du cerveau + outils forgés par la Forge (l'IA les connaît)."""
+    tools = dict(BRAIN_TOOLS)
+    try:
+        tools.update(forge.FORGE_TOOLS)
+    except Exception:
+        pass
+    return tools
+
+
 BRAIN_TOOLS = {
     "new_episode": ("créer un épisode de radio sur un sujet", _t_new_episode),
     "generate_images": ("créer des œuvres liées à un contexte", _t_generate_images),
@@ -731,7 +759,20 @@ BRAIN_TOOLS = {
                    _t_arsenal_style),
     "svg_diaporama": ("générer un diaporama SVG scénarisé", _t_arsenal_dipo),
     "app_factory": ("concevoir des mini-apps texte+image", _t_arsenal_apps),
+    "news_digest": ("faire une veille Google News liée aux intérêts",
+                    _t_news_digest),
+    "forge_tool": ("forger un outil depuis une URL de dépôt GitHub",
+                   _t_forge_tool),
+    "coach_pass": ("analyser la psychologie et coacher l'utilisateur",
+                   _t_coach_pass),
+    "chart_create": ("choisir et créer un graphique du système",
+                     _t_chart_create),
 }
+
+async def _t_news_digest_empty() -> str:
+    """MONDE → MÉMOIRE : la veille Google News nourrit la mémoire."""
+    return await news.digest_for_brain()
+
 
 RONDE = [
     ("mémoire", "radio", _tool_memory_to_radio),
@@ -741,6 +782,7 @@ RONDE = [
     ("radio", "vigilance", _tool_radio_to_journal),
     ("codex", "conscience", _tool_codex_write),
     ("codex", "conscience", _tool_codex_read),
+    ("monde", "mémoire", _t_news_digest_empty),
 ]
 
 
@@ -804,9 +846,18 @@ async def brain_loop() -> None:
             await asyncio.sleep(10)
 
 
+_master_count = 0
+
+
 async def _master_safe() -> None:
+    global _master_count
     try:
         await master_pass()
+        _master_count += 1
+        if _master_count % 3 == 0:
+            r = await coach.coach_pass()
+            if r.get("ok"):
+                journal("coach", f"{r.get('conseil', '')[:140]}")
     except Exception as exc:
         logger.warning("Passe maître : %s", exc)
         journal("vigilance", f"Passe maître en échec : {exc}")
