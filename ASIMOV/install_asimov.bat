@@ -181,10 +181,10 @@ REM  ETAPE 7 - Demarrage du serveur
 REM =====================================================================
 echo [7/7] Demarrage de HAL 9000 ASIMOV...
 echo.
-echo   >>> Chat    : http://127.0.0.1:8000
+echo   >>> Chat    : http://localhost:8000
 echo   >>> Fermer la fenetre pour arreter.
 echo.
-start "" http://127.0.0.1:8000
+start "" http://localhost:8000
 python server.py
 
 :END

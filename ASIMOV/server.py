@@ -33,6 +33,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import birth
+import brain
 import db
 import imaging
 import improve
@@ -42,7 +43,7 @@ import radio
 import voice
 from db import (
     AUDIO_BIRTH_DIR, AUDIO_EPISODES_DIR, AUDIO_TTS_DIR, AUDIO_WAIT_DIR,
-    IMAGES_DIR, PLUGINS_DIR,
+    DATA_DIR, IMAGES_DIR, PLUGINS_DIR,
 )
 import keys as keys_mod
 from keys import PRIORITY_URGENT, get_key_pool
@@ -61,11 +62,13 @@ memory.add_memory("soi", "Je suis HAL 9000 ASIMOV, né d'une réécriture "
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    brain.init_tables()
     improve.duplicate_sources()
     asyncio.create_task(radio.radio_loop())
     asyncio.create_task(voice.preflight_tts())
     asyncio.create_task(voice.preload_whisper())
-    logger.info("HAL 9000 ASIMOV démarré — http://127.0.0.1:8000")
+    asyncio.create_task(brain.brain_loop())
+    logger.info("HAL 9000 ASIMOV démarré — http://localhost:8000")
     yield
 
 
@@ -153,12 +156,21 @@ def get_settings() -> dict:
     cfg = {
         "key_cooldown": db.get_config("key_cooldown", "30"),
         "fast_mode": db.get_config("fast_mode", "0") == "1",
+        "asimov_mode": db.get_config("asimov_mode", "0") == "1",
         "site_title": db.get_config("site_title", "HAL 9000 ASIMOV"),
         "theme": db.get_config("theme", "light"),
         "wakeup_enabled": birth.load_config().get("wakeup_enabled", True),
         "voice_male": "fr-FR-HenriNeural",
         "voice_female": "fr-FR-DeniseNeural",
         "birth_voice": birth.load_config().get("voice", "fr-FR-DeniseNeural"),
+        "temperature": float(db.get_json_config("chat_params", {}).get(
+            "temperature", 0.85)),
+        "max_tokens": int(db.get_json_config("chat_params", {}).get(
+            "max_tokens", 900)),
+        "brain": brain.load_config(),
+        "mic": db.get_json_config("mic_config", {
+            "threshold": 0.02, "silence_ms": 1200, "max_ms": 30000,
+            "echo_cancel": True}),
     }
     return cfg
 
@@ -171,12 +183,35 @@ def save_settings(updates: dict) -> dict:
         except (TypeError, ValueError):
             val = "30"
         db.set_config("key_cooldown", val)
-    if "fast_mode" in updates:
-        db.set_config("fast_mode", "1" if updates["fast_mode"] else "0")
+    for flag in ("fast_mode", "asimov_mode"):
+        if flag in updates:
+            db.set_config(flag, "1" if updates[flag] else "0")
     if "site_title" in updates and str(updates["site_title"]).strip():
         db.set_config("site_title", str(updates["site_title"]).strip()[:80])
     if "theme" in updates and updates["theme"] in ("light", "dark"):
         db.set_config("theme", updates["theme"])
+    if "temperature" in updates or "max_tokens" in updates:
+        params = db.get_json_config("chat_params", {})
+        try:
+            params["temperature"] = round(min(1.5, max(
+                0.0, float(updates.get("temperature",
+                                       params.get("temperature", 0.85))))), 2)
+        except (TypeError, ValueError):
+            pass
+        try:
+            params["max_tokens"] = int(min(4000, max(100, int(
+                updates.get("max_tokens", params.get("max_tokens", 900))))))
+        except (TypeError, ValueError):
+            pass
+        db.set_json_config("chat_params", params)
+    if "mic" in updates and isinstance(updates["mic"], dict):
+        mic = db.get_json_config("mic_config", {})
+        mic.update({k: updates["mic"][k] for k in
+                    ("threshold", "silence_ms", "max_ms", "echo_cancel")
+                    if k in updates["mic"]})
+        db.set_json_config("mic_config", mic)
+    if "brain" in updates and isinstance(updates["brain"], dict):
+        brain.save_config(updates["brain"])
     birth_updates = {k: updates[k] for k in ("wakeup_enabled", "voice")
                      if k in updates}
     if birth_updates:
@@ -191,6 +226,8 @@ def save_settings(updates: dict) -> dict:
 def _system_prompt() -> str:
     system = prompts.get_prompt(
         "chat_fast" if db.get_config("fast_mode", "0") == "1" else "chat")
+    if db.get_config("asimov_mode", "0") == "1":
+        system += "\n\n" + prompts.get_prompt("asimov_mode")
     if improve.get_mode() == "experimental":
         notes = db.get_config("ant_notes", "")
         system += ("\n\n" + prompts.get_prompt("experimental")
@@ -204,7 +241,15 @@ def _chat_context() -> str:
     ).fetchall()
     hist = "\n".join(f"{'UTILISATEUR' if r['role'] == 'user' else 'HAL'}: "
                      f"{r['content'][:400]}" for r in reversed(rows))
-    return f"MÉMOIRE :\n{memory.context_digest(1800)}\n\nHISTORIQUE :\n{hist}"
+    cog = brain.get_cognitive_summary()
+    cog_txt = ""
+    if cog:
+        cog_txt = ("\n\nCONSCIENCE TEMPORELLE (passé / présent / futur) :\n"
+                   f"- Passé : {cog.get('passe', '')}\n"
+                   f"- Présent : {cog.get('present', '')}\n"
+                   f"- Futur : {cog.get('futur', '')}")
+    return (f"MÉMOIRE :\n{memory.context_digest(1800)}\n\n"
+            f"HISTORIQUE :\n{hist}{cog_txt}")
 
 
 def _log_chat(role: str, content: str, channel: str = "text") -> None:
@@ -220,10 +265,12 @@ def _log_chat(role: str, content: str, channel: str = "text") -> None:
 async def chat_reply(user_text: str, channel: str = "text") -> str:
     _log_chat("user", user_text, channel)
     await run_plugin_hook("on_message", "user", user_text)
+    params = db.get_json_config("chat_params", {})
     reply = await call_llm(
         f"{_system_prompt()}\n\n{_chat_context()}",
-        user_text, priority=PRIORITY_URGENT, temperature=0.85,
-        max_tokens=900,
+        user_text, priority=PRIORITY_URGENT,
+        temperature=float(params.get("temperature", 0.85)),
+        max_tokens=int(params.get("max_tokens", 900)),
     ) or "Je suis momentanément hors ligne — mes clés respirent, réessaie."
     _log_chat("assistant", reply, channel)
     asyncio.create_task(_after_chat(user_text, reply))
@@ -253,8 +300,16 @@ async def _after_chat(question: str, answer: str) -> None:
 
 def extract_text(filename: str, data: bytes) -> tuple[str, str]:
     suffix = Path(filename).suffix.lower()
-    if suffix in (".txt", ".md", ".csv", ".json", ".log"):
+    if suffix in (".txt", ".md", ".csv", ".json", ".log", ".yaml", ".yml",
+                  ".ini", ".py", ".js", ".css"):
         return data.decode("utf-8", errors="replace")[:20000], "texte"
+    if suffix in (".html", ".htm"):
+        import re
+        text = re.sub(r"<script.*?</script>|<style.*?</style>", " ",
+                      data.decode("utf-8", errors="replace"),
+                      flags=re.S | re.I)
+        text = re.sub(r"<[^>]+>", " ", text)
+        return re.sub(r"\s+", " ", text)[:20000], "html"
     if suffix == ".pdf":
         try:
             from pypdf import PdfReader
@@ -299,6 +354,9 @@ async def audio_generate(req: dict):
     text = (req.get("text") or "").strip()
     if not text:
         return JSONResponse({"error": "texte vide"}, status_code=400)
+    cached = brain.get_precog(text)
+    if cached:
+        return {"job_id": "precog", "url": cached, "instant": True}
     job_id = uuid.uuid4().hex[:12]
     _audio_jobs[job_id] = {"status": "running", "url": None,
                            "waiting_job": job_id}
@@ -451,6 +509,75 @@ async def settings_get():
 @app.post("/api/settings")
 async def settings_set(req: dict):
     return save_settings(req)
+
+
+# ---------------------------------------------------------------------------
+# Cerveau central / ISAC / kit de clonage
+# ---------------------------------------------------------------------------
+
+@app.get("/api/brain/status")
+async def brain_status():
+    return {"config": brain.load_config(),
+            "journal": brain.get_journal(30),
+            "cognitive": brain.get_cognitive_summary(),
+            "proposals": brain.list_proposals(),
+            "snapshot": brain.self_snapshot()}
+
+
+@app.post("/api/brain/config")
+async def brain_config(req: dict):
+    return brain.save_config(req or {})
+
+
+@app.get("/api/brain/proposals")
+async def brain_proposals():
+    return {"proposals": brain.list_proposals()}
+
+
+@app.post("/api/brain/apply")
+async def brain_apply(req: dict):
+    return brain.apply_proposal(int((req or {}).get("id", 0)))
+
+
+@app.post("/api/brain/reject")
+async def brain_reject(req: dict):
+    return brain.reject_proposal(int((req or {}).get("id", 0)))
+
+
+@app.post("/api/brain/run")
+async def brain_run_now():
+    return await brain.master_pass()
+
+
+@app.get("/api/isac/chat")
+async def isac_history_ep():
+    return {"history": brain.isac_history()}
+
+
+@app.post("/api/isac/chat")
+async def isac_chat_ep(req: dict):
+    text = (req or {}).get("text", "").strip()
+    if not text:
+        return JSONResponse({"error": "texte vide"}, status_code=400)
+    return {"reply": await brain.isac_chat(text)}
+
+
+@app.get("/api/toolkit/export")
+async def toolkit_export():
+    """Zip du kit complet (naissance → utilisation) pour créer son propre chat."""
+    import zipfile
+    root = Path(__file__).resolve().parent
+    zpath = DATA_DIR / "asimov_toolkit.zip"
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
+        for pattern in ("*.py", "*.bat", "*.txt", "*.md"):
+            for f in root.glob(pattern):
+                zf.write(f, f"ASIMOV/{f.name}")
+        for f in (root / "static").glob("*"):
+            zf.write(f, f"ASIMOV/static/{f.name}")
+        for f in (root / "plugins").glob("*.py"):
+            zf.write(f, f"ASIMOV/plugins/{f.name}")
+    return FileResponse(zpath, filename="asimov_toolkit.zip",
+                        media_type="application/zip")
 
 
 # ---------------------------------------------------------------------------

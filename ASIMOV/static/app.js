@@ -131,6 +131,292 @@ function enterApp() {
   loadGallery();
 }
 
+/* ============================ CONVERSATION MAINS LIBRES (type Jarvis) ============================ */
+
+let convActive = false;
+let convStream = null;
+let convCtx = null;
+let convSpeaking = false;
+
+async function toggleConversation() {
+  if (convActive) {
+    convActive = false;
+    if (convStream) convStream.getTracks().forEach((t) => t.stop());
+    if (convCtx) convCtx.close();
+    convStream = null;
+    $("btn-conv").classList.remove("btn-success");
+    $("conv-status").textContent = "";
+    return;
+  }
+  if (!navigator.mediaDevices || !window.MediaRecorder) {
+    alert("Conversation indisponible : utilise Chrome/Edge/Firefox récent via http://localhost:8000.");
+    return;
+  }
+  try {
+    convStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true,
+               autoGainControl: true },
+    });
+  } catch (err) {
+    alert("Micro refusé ou introuvable : " + err.name);
+    return;
+  }
+  convActive = true;
+  $("btn-conv").classList.add("btn-success");
+  const settings = await (await fetch("/api/settings")).json();
+  const mic = settings.mic || {};
+  const threshold = mic.threshold || 0.02;
+  const silenceMs = mic.silence_ms || 1200;
+  const maxMs = mic.max_ms || 30000;
+  convCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = convCtx.createMediaStreamSource(convStream);
+  const analyser = convCtx.createAnalyser();
+  analyser.fftSize = 512;
+  src.connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  const rms = () => {
+    analyser.getFloatTimeDomainData(buf);
+    let s = 0;
+    for (const v of buf) s += v * v;
+    return Math.sqrt(s / buf.length);
+  };
+  $("conv-status").textContent = "🎧 HAL t'écoute — parle naturellement.";
+  (async () => {
+    while (convActive) {
+      await sleep(200);
+      if (convSpeaking) continue;
+      if (rms() < threshold) continue;
+      const chunks = [];
+      let rec;
+      try {
+        rec = new MediaRecorder(convStream);
+      } catch { break; }
+      rec.ondataavailable = (e) => chunks.push(e.data);
+      const stopped = new Promise((r) => (rec.onstop = r));
+      rec.start();
+      $("conv-status").textContent = "🔴 Je t'écoute…";
+      const t0 = Date.now();
+      let lastLoud = Date.now();
+      while (Date.now() - t0 < maxMs) {
+        await sleep(100);
+        if (rms() >= threshold) lastLoud = Date.now();
+        if (Date.now() - lastLoud > silenceMs) break;
+      }
+      rec.stop();
+      await stopped;
+      if (!convActive || !chunks.length) continue;
+      $("conv-status").textContent = "🧠 Je réfléchis…";
+      const fd = new FormData();
+      fd.append("audio", new Blob(chunks, { type: "audio/webm" }));
+      const r = await fetch("/api/chat/voice", { method: "POST", body: fd });
+      if (!r.ok) { $("conv-status").textContent = "🎧 À toi…"; continue; }
+      const data = await r.json();
+      if (data.transcript) {
+        addMsg("user", `🎙 ${data.transcript}`);
+        addMsg("assistant", data.reply || "…");
+        await speakReply(data.reply);
+      }
+      $("conv-status").textContent = "🎧 À toi…";
+    }
+  })();
+}
+
+async function speakReply(text) {
+  convSpeaking = true;
+  try {
+    await generateAudio(text);
+  } finally {
+    convSpeaking = false;
+  }
+}
+
+async function toggleAsimov() {
+  const s = await (await fetch("/api/settings")).json();
+  const next = !s.asimov_mode;
+  await fetch("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ asimov_mode: next }),
+  });
+  $("btn-asimov").classList.toggle("btn-success", next);
+  addMsg("assistant", next
+    ? "⚖️ Mode Asimov activé : réponses courtes, précises, sobres."
+    : "Mode Asimov désactivé — je retrouve mon ton naturel.");
+}
+
+/* ============================ ISAC & CERVEAU CENTRAL ============================ */
+
+function isacMsg(role, text) {
+  const div = document.createElement("div");
+  div.className = `msg ${role === "user" ? "user" : "assistant"}`;
+  div.innerHTML = `<div class="bubble"></div>`;
+  div.querySelector(".bubble").textContent = text;
+  $("isac-box").appendChild(div);
+  $("isac-box").scrollTop = $("isac-box").scrollHeight;
+}
+
+async function loadIsac() {
+  const { history } = await (await fetch("/api/isac/chat")).json();
+  $("isac-box").innerHTML = "";
+  history.forEach((m) => isacMsg(m.role, m.content));
+  const st = await (await fetch("/api/brain/status")).json();
+  const c = st.cognitive || {};
+  $("cognitive-view").innerHTML =
+    `<div>🕰 <strong>Passé</strong> — ${c.passe || "(en construction)"}</div>` +
+    `<div>⏱ <strong>Présent</strong> — ${c.present || "(en construction)"}</div>` +
+    `<div>🔮 <strong>Futur</strong> — ${c.futur || "(en construction)"}</div>`;
+  $("brain-journal").innerHTML = st.journal.map((e) =>
+    `<li class="list-group-item small">
+       <span class="badge bg-dark">${e.kind}</span> ${e.text}
+     </li>`).join("") ||
+    "<li class='list-group-item small'>Journal vide — force une passe.</li>";
+  $("brain-proposals").innerHTML = st.proposals.filter((p) => p.status === "pending")
+    .map((p) => `<li class="list-group-item small">
+       <strong>${p.target}</strong> — propose un nouveau texte.
+       <div class="text-muted">${String(p.text).slice(0, 200)}…</div>
+       <button class="btn btn-sm btn-dark mt-1" onclick="brainApply(${p.id})">Appliquer</button>
+       <button class="btn btn-sm btn-outline-dark mt-1" onclick="brainReject(${p.id})">Refuser</button>
+     </li>`).join("") ||
+    "<li class='list-group-item small'>Aucune proposition en attente.</li>";
+}
+
+async function sendIsac() {
+  const text = $("isac-input").value.trim();
+  if (!text) return;
+  $("isac-input").value = "";
+  isacMsg("user", text);
+  const r = await (await fetch("/api/isac/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  })).json();
+  isacMsg("assistant", r.reply || "…");
+}
+
+async function brainApply(id) {
+  await fetch("/api/brain/apply", { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }) });
+  loadIsac();
+}
+
+async function brainReject(id) {
+  await fetch("/api/brain/reject", { method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id }) });
+  loadIsac();
+}
+
+window.brainApply = brainApply;
+window.brainReject = brainReject;
+
+/* ============================ TÊTE 3D (photo → texture) ============================ */
+
+let faceInited = false;
+
+function defaultEyeTexture() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(256, 256, 40, 256, 256, 250);
+  grad.addColorStop(0, "#ffe9a8");
+  grad.addColorStop(0.18, "#e0362c");
+  grad.addColorStop(0.35, "#200");
+  grad.addColorStop(1, "#04170a");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 512, 512);
+  return new THREE.CanvasTexture(c);
+}
+
+async function initFace3D() {
+  if (faceInited) return;
+  faceInited = true;
+  const wrap = $("face-3d-wrap");
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0a1f0d);
+  const camera = new THREE.PerspectiveCamera(45, 4 / 3, 0.1, 100);
+  camera.position.z = 3;
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+  wrap.appendChild(renderer.domElement);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+  const light = new THREE.DirectionalLight(0x9fd8ae, 1.2);
+  light.position.set(2, 2, 4);
+  scene.add(light);
+  const sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 96, 96),
+    new THREE.MeshStandardMaterial({ map: defaultEyeTexture(),
+                                     roughness: 0.55, metalness: 0.15 }));
+  scene.add(sphere);
+  const wire = new THREE.Mesh(
+    sphere.geometry,
+    new THREE.MeshBasicMaterial({ color: 0x17b45a, wireframe: true,
+                                  transparent: true, opacity: 0.08 }));
+  wire.scale.setScalar(1.002);
+  scene.add(wire);
+  window._faceMesh = sphere;
+  (function animate() {
+    requestAnimationFrame(animate);
+    if (!wrap.isConnected) return;
+    sphere.rotation.y += 0.003;
+    wire.rotation.y = sphere.rotation.y;
+    const s = 1 + Math.sin(Date.now() / 900) * 0.01;
+    sphere.scale.setScalar(s);
+    renderer.render(scene, camera);
+  })();
+}
+
+async function applyFacePhoto(file) {
+  $("face-status").textContent = "Analyse du visage (MediaPipe)…";
+  await initFace3D();
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const fm = new window.FaceMesh({ locateFile: (f) =>
+    `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${f}` });
+  fm.setOptions({ staticImageMode: true, maxNumFaces: 1,
+                  refineLandmarks: false, minDetectionConfidence: 0.5 });
+  const result = await new Promise((resolve) => {
+    fm.onResults((r) => resolve(r));
+    fm.send({ image: img });
+  });
+  if (!result.multiFaceLandmarks || !result.multiFaceLandmarks.length) {
+    $("face-status").textContent =
+      "Aucun visage détecté — essaie une photo de face, bien éclairée.";
+    return;
+  }
+  const pts = result.multiFaceLandmarks[0]
+    .map((p) => [p.x, 1 - p.y, p.z]);
+  const tri = d3.Delaunay.from(pts, (p) => p[0], (p) => p[1]).triangles;
+  const geom = new THREE.BufferGeometry();
+  const pos = new Float32Array(tri.length * 3);
+  const uv = new Float32Array(tri.length * 2);
+  tri.forEach((idx, i) => {
+    pos[i * 3] = (pts[idx][0] - 0.5) * 2.2;
+    pos[i * 3 + 1] = (pts[idx][1] - 0.5) * 2.2;
+    pos[i * 3 + 2] = -pts[idx][2] * 3;
+    uv[i * 2] = pts[idx][0];
+    uv[i * 2 + 1] = pts[idx][1];
+  });
+  geom.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geom.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geom.computeVertexNormals();
+  const tex = new THREE.Texture(img);
+  tex.needsUpdate = true;
+  const old = window._faceMesh.parent.children.filter(
+    (o) => o.userData.isFace);
+  old.forEach((o) => window._faceMesh.parent.remove(o));
+  window._faceMesh.visible = false;
+  const face = new THREE.Mesh(geom,
+    new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide,
+                                     roughness: 0.7 }));
+  face.userData.isFace = true;
+  window._faceMesh.parent.add(face);
+  $("face-status").textContent =
+    "✅ Ton visage est texturé en 3D — tourne-le en admirant.";
+}
+
 /* ============================ ADMIN PROMPTS & RÉGLAGES ============================ */
 
 let _promptsCache = [];
@@ -177,9 +463,20 @@ async function loadSettings() {
   const s = await (await fetch("/api/settings")).json();
   $("set-title").value = s.site_title || "";
   $("set-cooldown").value = s.key_cooldown || 30;
+  $("set-temp").value = s.temperature ?? 0.85;
+  $("set-tokens").value = s.max_tokens || 900;
   $("set-voice").value = s.birth_voice || "fr-FR-DeniseNeural";
   $("set-fast").checked = !!s.fast_mode;
+  $("set-asimov").checked = !!s.asimov_mode;
   $("set-wakeup").checked = !!s.wakeup_enabled;
+  $("set-brain").checked = !!(s.brain && s.brain.enabled);
+  $("set-tick").value = (s.brain && s.brain.tick_sec) || 10;
+  $("set-master").value = (s.brain && s.brain.master_sec) || 60;
+  const mic = s.mic || {};
+  $("set-mic-th").value = mic.threshold ?? 0.02;
+  $("set-mic-sil").value = mic.silence_ms || 1200;
+  $("set-mic-max").value = mic.max_ms || 30000;
+  $("btn-asimov").classList.toggle("btn-success", !!s.asimov_mode);
   try {
     const h = await (await fetch("/api/health")).json();
     $("set-health").textContent =
@@ -195,9 +492,18 @@ async function saveSettings() {
     body: JSON.stringify({
       site_title: $("set-title").value,
       key_cooldown: $("set-cooldown").value,
+      temperature: $("set-temp").value,
+      max_tokens: $("set-tokens").value,
       voice: $("set-voice").value,
       fast_mode: $("set-fast").checked,
+      asimov_mode: $("set-asimov").checked,
       wakeup_enabled: $("set-wakeup").checked,
+      brain: { enabled: $("set-brain").checked,
+               tick_sec: $("set-tick").value,
+               master_sec: $("set-master").value },
+      mic: { threshold: $("set-mic-th").value,
+             silence_ms: $("set-mic-sil").value,
+             max_ms: $("set-mic-max").value },
     }),
   });
   loadSettings();
@@ -306,11 +612,17 @@ async function sendVoice() {
 
 async function generateAudio(text) {
   $("audio-loader").classList.remove("d-none");
-  const { job_id } = await (await fetch("/api/audio/generate", {
+  const data = await (await fetch("/api/audio/generate", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
   })).json();
+  if (data.instant && data.url) {
+    $("audio-loader").classList.add("d-none");
+    await playUrl(data.url).catch(() => {});
+    return;
+  }
+  const job_id = data.job_id;
 
   const waiter = (async () => {
     let done = false;
@@ -686,6 +998,8 @@ function switchTab(name) {
   if (name === "memory") { loadDrawers(); loadMasterChat(); }
   if (name === "gallery") { loadGallery(); }
   if (name === "bio") { loadBiography(); }
+  if (name === "isac") { loadIsac(); }
+  if (name === "face") { initFace3D(); }
   if (name === "admin") {
     loadKeys(); loadImagesConfig(); loadWakeupConfig(); loadPlugins();
     loadAnt(); loadPrompts(); loadSettings();
@@ -707,6 +1021,24 @@ document.querySelectorAll("[data-admin]").forEach((a) => {
 });
 
 $("btn-send").onclick = sendText;
+$("btn-conv").onclick = toggleConversation;
+$("btn-asimov").onclick = toggleAsimov;
+$("isac-send").onclick = sendIsac;
+$("isac-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") sendIsac();
+});
+$("brain-run").onclick = async () => {
+  $("brain-run").textContent = "Réflexion…";
+  await fetch("/api/brain/run", { method: "POST" });
+  $("brain-run").textContent = "Forcer une passe";
+  loadIsac();
+};
+$("face-input").onchange = (e) => e.target.files[0] && applyFacePhoto(e.target.files[0]);
+$("face-reset").onclick = () => location.reload();
+if (window.bootstrap) {
+  document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) =>
+    new bootstrap.Tooltip(el));
+}
 $("chat-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") sendText();
 });

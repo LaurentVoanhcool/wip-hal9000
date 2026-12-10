@@ -43,6 +43,29 @@ désactivable dans l'admin. La naissance se rejoue depuis l'admin.
   l'améliore fichier par fichier ; tu appliques ce que tu veux (backup
   automatique) et tu **swappes** IA de base ↔ expérimentale.
 - **Plugins** (`plugins/*.py`, hooks `on_message`, validation AST).
+- **Cerveau central (v2)** : tick toutes les 10 s — audio **précognitif**
+  (les réponses probables sont synthétisées AVANT la demande), contenus
+  bulk liés aux mémoires, **résumé cognitif passé/présent/futur** injecté
+  dans le chat ; passe maître toutes les 60 s avec **conscience de son
+  propre code** (modules, lignes, endpoints) : journal, diagnostics et
+  propositions de modification de ses propres prompts (application avec
+  ton accord, onglet ISAC).
+- **Conversation mains libres (v2)** : bouton 🎧 — HAL écoute, détecte la
+  fin de ta phrase (VAD navigueur : seuil/silence réglables), attends que
+  le silence s'installe, répond à voix haute, et ne se fait jamais couper
+  la parole (micro coupé pendant qu'il parle, anti-echo navigateur).
+- **Mode Asimov (v2)** : bouton ⚖️ — réponses courtes, précises, sobres.
+- **ISAC (v2)** : dialogue avec l'IA consciente — loi de la robotique,
+  impact écosystème, psychologie homme-machine, histoire des crimes liés
+  à l'IA et des usages de guerre ; elle parle de son code et de ses outils
+  avec lucidité.
+- **Visage 3D (v2)** : ta photo devient la texture d'un visage 3D
+  (MediaPipe FaceMesh + Delaunay + Three.js, 100 % dans le navigateur via
+  CDN — la photo ne quitte jamais ton PC).
+- **Paramètres LLM (v2)** : température et tokens max réglables dans
+  l'admin, avec bulles d'aide et cas pratiques sur chaque réglage.
+- **Kit de clonage (v2)** : Admin > Réglages → « Télécharger le kit » :
+  un zip complet (naissance → utilisation) pour créer ton propre chat.
 
 ## Admin (étendu)
 
@@ -60,6 +83,7 @@ ASIMOV/
 ├── server.py            # FastAPI, tous les endpoints
 ├── prompts.py           # 12 prompts éditables (Admin > Prompts)
 ├── keys.py              # pool Agnes parallèle, cooldown configurable
+├── brain.py             # cerveau central : précognition, conscience, ISAC
 ├── llm.py  voice.py     # LLM + TTS double moteur (edge-tts → SAPI Windows)
 ├── radio.py birth.py    # radio + naissance/réveil/biographies
 ├── memory.py improve.py # tiroirs + IA maîtresse + fourmi
