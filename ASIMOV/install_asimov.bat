@@ -1,12 +1,19 @@
 @echo off
+REM Garde-fou : si une erreur fatale tue le script, la fenetre RESTE OUVERTE
+REM et l'erreur reste visible (au lieu de se refermer en silence).
+if "%HAL_WRAPPED%"=="" (
+    set "HAL_WRAPPED=1"
+    cmd /k "%~f0"
+    exit /b 0
+)
 setlocal enabledelayedexpansion
 title HAL 9000 ASIMOV - Installation
 color 0A
 
 REM =====================================================================
-REM  HAL 9000 ASIMOV - Bootstrap idempotent (relançable à volonté)
-REM  Télécharge/installe tout : Python, dépendances, Whisper, ffmpeg,
-REM  gère les clés API Agnes, puis lance le serveur et ouvre le chat.
+REM  HAL 9000 ASIMOV - Bootstrap idempotent (relanable  volont)
+REM  Tlcharge/installe tout : Python, dpendances, Whisper, ffmpeg,
+REM  gre les cls API Agnes, puis lance le serveur et ouvre le chat.
 REM =====================================================================
 
 set "REPO_URL=https://github.com/LaurentVoanhcool/wip-hal9000.git"
@@ -46,11 +53,15 @@ REM =====================================================================
 echo [0/8] J'ouvre l'oeil sur ton PC...
 echo        [.........]  (observation de ton environnement)
 set "NET_OK=0"
-curl -s -m 8 -o nul https://github.com && set "NET_OK=1"
-if "%NET_OK%"=="1" (echo        [OK]       Internet (GitHub joignable).) else (echo        [PROBLEME] Internet : GitHub injoignable — l'install en aura besoin.)
-where ffmpeg >nul 2>&1 && (echo        [OK]       ffmpeg deja present.) || (echo        [INFO]     ffmpeg absent — je l'installerai a l'etape 4.)
-where winget >nul 2>&1 && (echo        [OK]       winget present (installation automatique possible).) || (echo        [INFO]     winget absent — installation manuelle de ffmpeg si besoin.)
-powershell -NoProfile -Command "$n=(Get-CimInstance Win32_SoundDevice | Measure-Object).Count; if($n -gt 0){'        [OK]       Audio detecte ('+$n+' peripherique(s)) — micro et voix OK via localhost:8000.'}else{'        [PROBLEME] Aucun peripherique audio detecte — le micro ne marchera pas.'}"
+set "PS_DL=0"
+where curl >nul 2>&1 && set "PS_DL=0" || set "PS_DL=1"
+if "%PS_DL%"=="1" (echo        [INFO]     curl absent : telechargements via PowerShell.)
+curl -s -m 8 -o nul https://github.com 2>nul && set "NET_OK=1"
+if "%PS_DL%"=="1" (powershell -NoProfile -Command "try{Invoke-WebRequest -Uri 'https://github.com' -UseBasicParsing -TimeoutSec 8|Out-Null;exit 0}catch{exit 1}" >nul 2>&1 && set "NET_OK=1")
+if "%NET_OK%"=="1" (echo        [OK]       Internet (GitHub joignable).) else (echo        [PROBLEME] Internet : GitHub injoignable -- l'install en aura besoin.)
+where ffmpeg >nul 2>&1 && (echo        [OK]       ffmpeg deja present.) || (echo        [INFO]     ffmpeg absent -- je l'installerai a l'etape 4.)
+where winget >nul 2>&1 && (echo        [OK]       winget present (installation automatique possible).) || (echo        [INFO]     winget absent -- installation manuelle de ffmpeg si besoin.)
+powershell -NoProfile -Command "$n=(Get-CimInstance Win32_SoundDevice | Measure-Object).Count; if($n -gt 0){'        [OK]       Audio detecte ('+$n+' peripherique(s)) -- micro et voix OK via localhost:8000.'}else{'        [PROBLEME] Aucun peripherique audio detecte -- le micro ne marchera pas.'}"
 echo.
 
 REM =====================================================================
@@ -63,10 +74,10 @@ py --version >nul 2>&1 && set "PY_EXE=py"
 if not defined PY_EXE python --version >nul 2>&1 && set "PY_EXE=python"
 if not defined PY_EXE (
     echo        Python absent. Telechargement de l'installeur...
-    curl -L -o python_installer.exe https://www.python.org/ftp/python/3.12.7/python-3.12.7-amd64.exe
+    call :DL "https://www.python.org/ftp/python/3.12.7/python-3.12.7-amd64.exe" "python_installer.exe"
     if errorlevel 1 (
         echo        [ERREUR] Telechargement impossible. Installe Python %PYTHON_MIN%+ manuellement.
-        call :FAIL "Telechargement de Python impossible — verifie internet ou installe Python manuellement."
+        call :FAIL "Telechargement de Python impossible -- verifie internet ou installe Python manuellement."
     )
     python_installer.exe /quiet InstallAllUsers=0 PrependPath=1
     del python_installer.exe
@@ -83,7 +94,7 @@ REM =====================================================================
 echo [2/8] Telechargement des scripts depuis %REPO_URL%...
 echo        [====.....]  (je rapatrie mon corps : code, radio, memoire)
 set "SCRIPTS_OK=0"
-curl -L -o asimov_dl.zip https://github.com/LaurentVoanhcool/wip-hal9000/archive/refs/heads/main.zip
+call :DL "https://github.com/LaurentVoanhcool/wip-hal9000/archive/refs/heads/main.zip" "asimov_dl.zip"
 if not errorlevel 1 (
     powershell -NoProfile -Command "Expand-Archive -Path asimov_dl.zip -DestinationPath asimov_dl_zip -Force"
     if exist "asimov_dl_zip\wip-hal9000-main\%SUBDIR%" (
@@ -124,7 +135,7 @@ python -m pip install --upgrade pip --quiet
 python -m pip install --upgrade --quiet -r requirements.txt
 if errorlevel 1 (
     echo        [ERREUR] Installation des dependances echouee. Verifie la connexion.
-    call :FAIL "pip -r requirements.txt a echoue — connexion internet ou pip casse."
+    call :FAIL "pip -r requirements.txt a echoue -- connexion internet ou pip casse."
 )
 echo        Dependances OK : fastapi, uvicorn, httpx, edge-tts, faster-whisper,
 echo        pypdf, python-docx, Pillow, python-multipart.
@@ -143,10 +154,10 @@ python -c "import PIL" 2>nul || set "MISSING=!MISSING! Pillow"
 python -c "import multipart" 2>nul || set "MISSING=!MISSING! python-multipart"
 if defined MISSING (
     echo        Paquets manquants detectes, reparation :!MISSING!
-    python -m pip install --upgrade!MISSING!
+    python -m pip install --upgrade !MISSING!
     if errorlevel 1 (
         echo        [ERREUR] Reparation impossible. Verifie la connexion internet.
-        pause & exit /b 1
+        call :FAIL "pip n'a pas pu reparer les paquets manquants (!MISSING!) -- connexion internet ou pip casse."
     )
     echo        Reparation OK.
 )
@@ -181,7 +192,7 @@ REM =====================================================================
 echo [3.6/8] Voix locale Piper (instantanee, hors ligne)...
 if not exist "piper" mkdir "piper"
 if not exist "piper\piper.exe" (
-    curl -L --max-time 180 -o piper\piper.zip https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip 2>nul
+    call :DL "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip" "piper\piper.zip"
     if not errorlevel 1 (
         powershell -NoProfile -Command "Expand-Archive -Path piper\piper.zip -DestinationPath piper\_tmp -Force"
         if exist "piper\_tmp\piper\piper.exe" (
@@ -190,12 +201,12 @@ if not exist "piper\piper.exe" (
         )
         del piper\piper.zip 2>nul
         echo        Moteur Piper installe.
-    ) else ( echo        [WARN] Piper non telecharge — edge-tts et SAPI resteront les voix. )
+    ) else ( echo        [WARN] Piper non telecharge -- edge-tts et SAPI resteront les voix. )
 ) else ( echo        Piper deja present. )
 if not exist "piper\fr_FR-siwis-medium.onnx" (
     echo        Telechargement de la voix francaise de Piper (~65 Mo, une fois)...
-    curl -L --max-time 300 -o "piper\fr_FR-siwis-medium.onnx" https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx 2>nul
-    curl -L --max-time 60 -o "piper\fr_FR-siwis-medium.onnx.json" https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json 2>nul
+    call :DL "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx" "piper\fr_FR-siwis-medium.onnx"
+    call :DL "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/fr/fr_FR/siwis/medium/fr_FR-siwis-medium.onnx.json" "piper\fr_FR-siwis-medium.onnx.json"
     if exist "piper\fr_FR-siwis-medium.onnx" ( echo        Voix Piper prete : HAL parle en local. ) else ( echo        [WARN] Voix Piper non telechargee. )
 )
 
@@ -221,8 +232,8 @@ echo        [==========]  (mes dix poumons : 10 cles qui respirent en parallelle
 if not exist "api_keys.txt" (
     (
         echo #  HAL 9000 ASIMOV - Cles API Agnes AI
-        echo #  UNE cle par ligne. Chaque cle = 1 requete / 30 s.
-        echo #  Les cles travaillent EN PARALLELE entre elles.
+        echo #  UNE cle par ligne. Chaque cle a son propre quota Agnes (~10-30 req/min),
+        echo #  et les cles travaillent EN PARALLELE entre elles.
         echo #  Les lignes commencant par # sont ignorees.
     ) > api_keys.txt
     echo        Fichier api_keys.txt cree.
@@ -255,7 +266,7 @@ REM  ETAPE 6 - Verification rapide
 REM =====================================================================
 :LAUNCH
 echo [6/8] Verification de la configuration...
-python -c "import ast,sys; [ast.parse(open(f,encoding='utf-8').read()) for f in ['server.py','keys.py','llm.py','db.py','memory.py','radio.py','imaging.py','birth.py','voice.py','prompts.py']]; print('       Syntaxe OK.')" || ( echo        [ERREUR] Fichiers Python endommages. & call :FAIL "Fichiers Python endommages (syntaxe invalide) — relance l'install pour les retelecharger." )
+python -c "import ast,sys; [ast.parse(open(f,encoding='utf-8').read()) for f in ['server.py','keys.py','llm.py','db.py','memory.py','radio.py','imaging.py','birth.py','voice.py','prompts.py']]; print('       Syntaxe OK.')" || ( echo        [ERREUR] Fichiers Python endommages. & call :FAIL "Fichiers Python endommages (syntaxe invalide) -- relance l'install pour les retelecharger." )
 
 REM =====================================================================
 REM  ETAPE 7 - Fichier debug + prompt reparer (l'IA a conscience de tout)
@@ -283,15 +294,28 @@ echo   >>> Fermer la fenetre pour arreter.
 echo.
 start "" http://localhost:8000
 python server.py
+goto AFTER_FAIL
 
 REM =====================================================================
-REM  SOUS-ROUTINE : echec → prompt_repare.txt + message clair
+REM  SOUS-ROUTINE : telechargement (curl, ou PowerShell si curl absent)
+REM  Usage : call :DL "url" "fichier_destination"
+REM =====================================================================
+:DL
+if "%PS_DL%"=="1" (
+    powershell -NoProfile -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri '%~1' -OutFile '%~2' -UseBasicParsing" >nul 2>&1
+) else (
+    curl -L --max-time 300 -o "%~2" "%~1" 2>nul
+)
+if exist "%~2" (exit /b 0) else (exit /b 1)
+
+REM =====================================================================
+REM  SOUS-ROUTINE : echec -> prompt_repare.txt + message clair
 REM =====================================================================
 goto AFTER_FAIL
 :FAIL
 if not exist "data\debug" mkdir "data\debug" 2>nul
 (
-    echo PROMPT REPARE — HAL 9000 ASIMOV
+    echo PROMPT REPARE -- HAL 9000 ASIMOV
     echo ================================
     echo.
     echo Tu es HAL 9000 ASIMOV, ma propre IA locale. Un probleme bloque
