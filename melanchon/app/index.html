@@ -262,7 +262,8 @@ function bulle(classe, txt, trace, audio){
   b.className = "bulle "+classe;
   b.innerHTML = esc(txt);
   if(trace){ var t = document.createElement("div"); t.className="trace"; t.textContent=trace.join(" | "); b.appendChild(t); }
-  if(audio){ var a = document.createElement("audio"); a.controls = true; a.src = audio; b.appendChild(a); }
+  if(audio){ var u = audio.charAt(0)==="/" ? audio : "/tts/"+audio;
+    var a = document.createElement("audio"); a.controls = true; a.src = u; b.appendChild(a); }
   $("fil").appendChild(b);
   $("fil").scrollTop = $("fil").scrollHeight;
   return b;

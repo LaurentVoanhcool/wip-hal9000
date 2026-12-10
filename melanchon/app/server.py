@@ -967,7 +967,8 @@ async def chat(body: ChatIn) -> dict:
                 tiroir="chat")
     audio = None
     try:
-        audio = await tts(rep[:900], pers.get("voix", VOICE_F))
+        name = await tts(rep[:900], pers.get("voix", VOICE_F))
+        audio = f"/tts/{name}"
     except Exception as exc:
         log.warning("tts : %s", exc)
     return {"reply": rep, "steps": steps, "audio": audio,
