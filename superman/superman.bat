@@ -69,34 +69,37 @@ if errorlevel 1 goto :FAIL_GIT
 git --version
 echo        OK.
 
-echo [3/8] Environnement virtuel dedie - venv\ ...
-if exist "venv\Scripts\python.exe" goto :DEPS
-%PY% -m venv venv
+echo [3/8] Environnements virtuels separes - venv_ui + venv ...
+if not exist "venv_ui\Scripts\python.exe" %PY% -m venv venv_ui
+if errorlevel 1 goto :FAIL_VENV
+if not exist "venv\Scripts\python.exe" %PY% -m venv venv
 if errorlevel 1 goto :FAIL_VENV
 :DEPS
+set "VUI=%~dp0venv_ui\Scripts\python.exe"
 set "VPY=%~dp0venv\Scripts\python.exe"
+"%VUI%" -m pip install --upgrade pip >nul 2>&1
 "%VPY%" -m pip install --upgrade pip >nul 2>&1
 
-echo [4/8] Open WebUI - interface de chat principale...
-"%VPY%" -m pip show open-webui >nul 2>&1
+echo [4/8] Open WebUI - interface de chat principale - venv_ui...
+"%VUI%" -m pip show open-webui >nul 2>&1
 if not errorlevel 1 goto :OWUI_OK
-"%VPY%" -m pip install open-webui
+"%VUI%" -m pip install open-webui
 if errorlevel 1 goto :FAIL_OWUI
 :OWUI_OK
 echo        OK.
 
-echo [5/8] AutoGen - framework d agents IA...
+echo [5/8] AutoGen - framework d agents IA - venv...
 "%VPY%" -m pip show pyautogen >nul 2>&1
 if not errorlevel 1 goto :AG_OK
-"%VPY%" -m pip install pyautogen
+"%VPY%" -m pip install pyautogen==0.2.32
 if errorlevel 1 goto :FAIL_PIP
 :AG_OK
-echo        OK.
+echo        OK - autogen 0.2.32, l API classique avec module autogen.
 
 echo [6/8] Scraping : Scrapy, Trafilatura, Newspaper3k, SeleniumBase...
 "%VPY%" -c "import scrapy, trafilatura, newspaper, seleniumbase" >nul 2>&1
 if not errorlevel 1 goto :SCRAPE_OK
-"%VPY%" -m pip install scrapy trafilatura newspaper3k seleniumbase
+"%VPY%" -m pip install scrapy trafilatura newspaper3k seleniumbase "lxml[html-clean]"
 if errorlevel 1 goto :FAIL_PIP
 :SCRAPE_OK
 "%VPY%" -c "import scrapy, trafilatura, newspaper, seleniumbase" >nul 2>&1
@@ -141,7 +144,7 @@ echo    SUPERMAN est installe.
 echo  ==========================================
 echo.
 echo   DEMARRAGE :
-echo     - Open WebUI            : venv\Scripts\open-webui serve
+echo     - Open WebUI            : venv_ui\Scripts\open-webui serve
 echo       puis http://localhost:8080
 echo       connecte-le a Agnes : Settings -^> Connections -^> OpenAI API
 echo       URL http://apihub.agnes-ai.com/v1 + une de tes cles.
@@ -157,7 +160,7 @@ echo.
 choice /c ON /m "Lancer Open WebUI maintenant ? O pour oui, N pour non"
 if errorlevel 2 goto :FIN
 start "" http://localhost:8080
-"%VPY%" -m open_webui.serve
+"%VUI%" -m open_webui.serve
 goto :FIN
 
 :FAIL_PY
