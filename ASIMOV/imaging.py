@@ -80,6 +80,11 @@ async def _generate_one(prompt: str) -> dict | None:
                 pool.mark_429(key)
                 await pool.release_notify()
                 return None
+            if r.status_code in (401, 403):
+                pool.mark_auth_fail(key)
+                await pool.release_notify()
+                logger.warning("Image : clé rejetée (HTTP %s).", r.status_code)
+                return None
             if r.status_code != 200:
                 pool.mark_fail(key)
                 await pool.release_notify()

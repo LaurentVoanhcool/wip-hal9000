@@ -56,6 +56,9 @@ _brain_cfg = None
 _last_tick = 0.0
 _last_master = 0.0
 _tick_count = 0
+_drain_task: asyncio.Task | None = None
+_ronde_task: asyncio.Task | None = None
+_master_task: asyncio.Task | None = None
 _snapshot_cache: tuple[float, str] | None = None
 
 
@@ -69,7 +72,117 @@ def init_tables() -> None:
         "id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, "
         "kind TEXT NOT NULL, target TEXT NOT NULL, text TEXT NOT NULL, "
         "status TEXT NOT NULL DEFAULT 'pending')")
+    db.db().execute(
+        "CREATE TABLE IF NOT EXISTS brain_tasks ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, "
+        "tool TEXT NOT NULL, args TEXT NOT NULL DEFAULT '{}', "
+        "status TEXT NOT NULL DEFAULT 'pending', result TEXT NOT NULL DEFAULT '')")
     db.db().commit()
+
+
+# ---------------------------------------------------------------------------
+# FILE DE TÂCHES DE L'AGENT (pattern AutoGPT / HuggingGPT) : le cerveau
+# central choisit des OUTILS DE NOTRE IA (registre ci-dessous), les met en
+# file, la ronde les exécute un par un. Zéro framework lourd : nos outils,
+# nos clés, nos limites.
+# ---------------------------------------------------------------------------
+
+async def _t_new_episode(args: dict) -> str:
+    ep_id = await radio.generate_episode(str(args.get("topic", "")))
+    return f"épisode radio #{ep_id} lancé" if ep_id else "épisode en échec"
+
+
+async def _t_generate_images(args: dict) -> str:
+    saved = await imaging.generate_batch(
+        chat_context=str(args.get("context", "")),
+        count=max(1, min(8, int(args.get("count", 2)))))
+    return f"{len(saved)} œuvre(s) générée(s)"
+
+
+async def _t_learn_memory(args: dict) -> str:
+    mid = memory.add_memory(str(args.get("drawer", "en_cours")),
+                            str(args.get("content", ""))[:500],
+                            str(args.get("topic", ""))[:80], 1.5,
+                            "cerveau")
+    return f"mémoire #{mid} enregistrée"
+
+
+async def _t_master_memory(_args: dict) -> str:
+    await memory.run_master()
+    return "passe maîtresse mémoire effectuée"
+
+
+async def _t_improve_file(args: dict) -> str:
+    result = await improve.run_ant(str(args.get("filename", "")))
+    return str(result.get("summary", result.get("error", "fourmi lancée")))
+
+
+async def _t_retry_radio(_args: dict) -> str:
+    rows = db.db().execute(
+        "SELECT id FROM episodes WHERE status IN ('failed','text_only') "
+        "LIMIT 5").fetchall()
+    ok = sum(1 for r in rows if await radio.retry_episode(r["id"]))
+    return f"{ok} épisode(s) relancé(s)"
+
+
+BRAIN_TOOLS = {
+    "new_episode": ("créer un épisode de radio sur un sujet", _t_new_episode),
+    "generate_images": ("créer des œuvres liées à un contexte", _t_generate_images),
+    "learn_memory": ("enregistrer une fiche mémoire durable", _t_learn_memory),
+    "master_memory": ("lancer une passe maîtresse de la mémoire", _t_master_memory),
+    "improve_file": ("faire travailler la fourmi sur un fichier", _t_improve_file),
+    "retry_radio": ("relancer les épisodes radio en échec", _t_retry_radio),
+}
+
+
+def queue_tasks(tasks: list[dict]) -> int:
+    pending = db.db().execute(
+        "SELECT COUNT(*) FROM brain_tasks WHERE status='pending'").fetchone()[0]
+    added = 0
+    for t in tasks:
+        if added + pending >= 5:
+            break
+        tool = str(t.get("tool", ""))
+        if tool in BRAIN_TOOLS:
+            db.db().execute(
+                "INSERT INTO brain_tasks (ts, tool, args) VALUES (?, ?, ?)",
+                (time.time(), tool,
+                 json.dumps(t.get("args", {}), ensure_ascii=False)))
+            added += 1
+    db.db().commit()
+    return added
+
+
+async def drain_tasks() -> int:
+    row = db.db().execute(
+        "SELECT id, tool, args FROM brain_tasks WHERE status='pending' "
+        "ORDER BY id ASC LIMIT 1").fetchone()
+    if row is None:
+        return 0
+    _, tool, raw_args = row["id"], row["tool"], row["args"]
+    try:
+        args = json.loads(raw_args) if raw_args else {}
+    except (ValueError, TypeError):
+        args = {}
+    fn = BRAIN_TOOLS[tool][1]
+    try:
+        result = await fn(args or {})
+        status, detail = "done", str(result)[:300]
+    except Exception as exc:
+        status, detail = "failed", str(exc)[:300]
+        logger.warning("Tâche %s : %s", tool, exc)
+    db.db().execute("UPDATE brain_tasks SET status=?, result=? WHERE id=?",
+                    (status, detail, row["id"]))
+    db.db().commit()
+    journal("tâche", f"{tool} → {detail}")
+    return 1
+
+
+def list_tasks() -> list[dict]:
+    rows = db.db().execute(
+        "SELECT id, ts, tool, args, status, result FROM brain_tasks "
+        "ORDER BY id DESC LIMIT 20").fetchall()
+    return [dict(r) for r in rows]
 
 
 def load_config() -> dict:
@@ -241,14 +354,17 @@ def _tail_journal(n: int = 8) -> str:
 
 
 async def master_pass() -> dict:
+    tools_doc = "\n".join(f"- {k} : {v[0]}" for k, v in BRAIN_TOOLS.items())
     prompt = (
         f"{self_snapshot(refresh=True)}\n\n"
+        f"TES OUTILS (tu peux en lancer jusqu'à 2 par passe) :\n{tools_doc}\n\n"
         f"JOURNAL RÉCENT :\n{_tail_journal(8)}\n\n"
         "RÉFLÉCHIS MAINTENANT. Rends STRICTEMENT ce JSON :\n"
         '{"insight": "<ton diagnostic en 2 phrases>", '
         '"improvements": ["<action concrète 1>", "<action 2>"], '
+        '"tasks": [{"tool": "<nom d outil>", "args": {}}], '
         '"prompt_edits": [{"id": "<id de prompt>", "text": "<nouveau texte>"}]}'
-        "\n(prompt_edits peut être vide ; id parmi : " 
+        "\n(tasks et prompt_edits peuvent être vides ; id parmi : " 
         + ", ".join(prompts.PROMPTS.keys()) + ")"
     )
     raw = await call_llm(prompts.get_prompt("brain_master"), prompt,
@@ -263,6 +379,9 @@ async def master_pass() -> dict:
     journal("master", insight)
     for imp in (data.get("improvements") or [])[:5]:
         journal("idea", str(imp))
+    n = queue_tasks(data.get("tasks") or [])
+    if n:
+        journal("tâche", f"{n} tâche(s) mise(s) en file par le cerveau.")
     for edit in (data.get("prompt_edits") or [])[:2]:
         pid = str(edit.get("id", ""))
         if pid in prompts.PROMPTS:
@@ -518,8 +637,22 @@ RONDE = [
 
 
 async def _tick() -> None:
-    global _tick_count
+    global _tick_count, _drain_task, _ronde_task
     _tick_count += 1
+    if _drain_task is None or _drain_task.done():
+        _drain_task = asyncio.create_task(_drain_safe())
+    if _ronde_task is None or _ronde_task.done():
+        _ronde_task = asyncio.create_task(_ronde_safe())
+
+
+async def _drain_safe() -> None:
+    try:
+        await drain_tasks()
+    except Exception as exc:
+        logger.warning("Drain tâche : %s", exc)
+
+
+async def _ronde_safe() -> None:
     src, dst, tool = RONDE[(_tick_count - 1) % len(RONDE)]
     try:
         detail = await tool()
@@ -540,7 +673,7 @@ async def _tick() -> None:
 async def brain_loop() -> None:
     init_tables()
     PRECOG_DIR.mkdir(parents=True, exist_ok=True)
-    global _last_tick, _last_master
+    global _last_tick, _last_master, _master_task
     logger.info("Cerveau central activé (tick %ss, maître %ss).",
                 load_config()["tick_sec"], load_config()["master_sec"])
     while True:
@@ -551,12 +684,21 @@ async def brain_loop() -> None:
                 if now - _last_tick >= cfg["tick_sec"]:
                     _last_tick = now
                     await _tick()
-                if now - _last_master >= cfg["master_sec"]:
+                if (now - _last_master >= cfg["master_sec"]
+                        and (_master_task is None or _master_task.done())):
                     _last_master = now
-                    await master_pass()
+                    _master_task = asyncio.create_task(_master_safe())
             await asyncio.sleep(2)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
             logger.warning("Cerveau : %s", exc)
             await asyncio.sleep(10)
+
+
+async def _master_safe() -> None:
+    try:
+        await master_pass()
+    except Exception as exc:
+        logger.warning("Passe maître : %s", exc)
+        journal("vigilance", f"Passe maître en échec : {exc}")

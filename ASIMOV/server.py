@@ -524,6 +524,22 @@ async def brain_status():
             "snapshot": brain.self_snapshot()}
 
 
+@app.get("/api/brain/tasks")
+async def brain_tasks_ep():
+    return {"tasks": brain.list_tasks(),
+            "tools": {k: v[0] for k, v in brain.BRAIN_TOOLS.items()}}
+
+
+@app.post("/api/brain/task")
+async def brain_task_add(req: dict):
+    tool = (req or {}).get("tool", "")
+    if tool not in brain.BRAIN_TOOLS:
+        return JSONResponse({"error": f"outil inconnu : {tool}"},
+                            status_code=400)
+    n = brain.queue_tasks([req])
+    return {"queued": n}
+
+
 @app.get("/api/brain/audit")
 async def brain_audit():
     return {"blocks": await brain.audit_blocks(),
