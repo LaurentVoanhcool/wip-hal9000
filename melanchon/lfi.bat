@@ -25,10 +25,11 @@ if exist "app\server.py" goto :PYCHECK
 echo [3/6] Premiere installation : extraction du noyau...
 set "X=%TEMP%\melanchon_extract"
 if exist "%X%" rmdir /s /q "%X%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; $B=''; foreach($x in [IO.File]::ReadAllLines('%SELF%')){ if($x.StartsWith('::B64')){ $B += $x.Substring(5) } }; $T=Join-Path $env:TEMP 'melanchon_payload.zip'; [IO.File]::WriteAllBytes($T,[Convert]::FromBase64String($B)); [IO.Compression.ZipFile]::ExtractToDirectory($T,$X); Remove-Item $T"
+set "LFI_SELF=%DEST%\lfi.bat"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; $B=''; foreach($x in [IO.File]::ReadAllLines($env:LFI_SELF)){ if($x.StartsWith('::B64')){ $B += $x.Substring(5) } }; $T=Join-Path $env:TEMP 'melanchon_payload.zip'; $X=Join-Path $env:TEMP 'melanchon_extract'; if(Test-Path $X){ Remove-Item $X -Recurse -Force }; [IO.File]::WriteAllBytes($T,[Convert]::FromBase64String($B)); [IO.Compression.ZipFile]::ExtractToDirectory($T,$X); Remove-Item $T"
 if errorlevel 1 goto :FAIL_EXTRACT
 xcopy /E /I /Y "%X%\app" "app" >nul
-if errorlevel 1 goto :FAIL_EXTRACT
+if not exist "app\server.py" goto :FAIL_EXTRACT
 rmdir /s /q "%X%"
 echo        noyau extrait : server.py, index.html, outils.
 
