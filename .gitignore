@@ -22,3 +22,8 @@ asimov_dl*
 speed/jarvix/venv/
 speed/jarvix/api_keys.txt
 speed/jarvix/tts/
+
+# SUPERMAN - atelier IA local
+superman/api_keys.txt
+superman/venv/
+superman/text-generation-webui/
