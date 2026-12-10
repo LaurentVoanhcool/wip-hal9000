@@ -23,7 +23,7 @@ import time
 
 import db
 from db import get_config, set_config
-from keys import PRIORITY_BULK, PRIORITY_NORMAL
+from keys import PRIORITY_BULK, PRIORITY_NORMAL, PRIORITY_URGENT
 from llm import call_llm
 
 logger = logging.getLogger("hal.r1.memory")
@@ -33,6 +33,69 @@ DEFAULT_DRAWERS = ["profil", "metier", "gouts", "projets", "relations",
 
 PROPOSALS_KEY = "memory_proposals"
 QUESTIONS_KEY = "memory_questions"
+CUSTOM_DRAWERS_KEY = "custom_drawers"
+MASTER_CHAT_KEY = "master_chat"
+
+
+def custom_drawers() -> list[str]:
+    try:
+        return json.loads(db.get_config(CUSTOM_DRAWERS_KEY, "[]"))
+    except (ValueError, TypeError):
+        return []
+
+
+def create_drawer(name: str) -> dict:
+    name = (name or "").strip().lower().replace(" ", "_")
+    if not name or not all(c.isalnum() or c == "_" for c in name):
+        return {"error": "nom de tiroir invalide"}
+    drawers = custom_drawers()
+    if name not in DEFAULT_DRAWERS and name not in drawers:
+        drawers.append(name)
+        db.set_config(CUSTOM_DRAWERS_KEY, json.dumps(drawers))
+    return {"drawer": name, "drawers": DEFAULT_DRAWERS + drawers}
+
+
+def all_drawer_names() -> list[str]:
+    return DEFAULT_DRAWERS + custom_drawers()
+
+
+async def master_chat(user_text: str) -> str:
+    """Dialogue direct avec l'IA maîtresse (interaction capitale)."""
+    try:
+        history = json.loads(db.get_config(MASTER_CHAT_KEY, "[]"))
+    except (ValueError, TypeError):
+        history = []
+    hist = "\n".join(f"{'UTILISATEUR' if m['role'] == 'user' else 'MAÎTRE'}: "
+                     f"{m['content'][:400]}" for m in history[-8:])
+    proposals = get_proposals()
+    prop_json = json.dumps(proposals["proposals"][-5:], ensure_ascii=False)
+    quest_json = json.dumps(proposals["questions"][-5:], ensure_ascii=False)
+    system = (
+        "Tu es l'IA maîtresse de HAL 9000 R1. Tu gères la mémoire en "
+        "tiroirs, tu l'optimises en continu et tu dialogues directement "
+        "avec l'utilisateur pour améliorer tout le système : le chat, la "
+        "radio, les réponses, la mémoire. Chaque interaction est capitale : "
+        "pose les bonnes questions, propose des améliorations concrètes, "
+        "mémorise ce que tu apprends. Réponds en français.\n\n"
+        f"MÉMOIRE :\n{context_digest(3000)}\n\n"
+        f"PROPOSITIONS EN COURS : {prop_json}\n"
+        f"QUESTIONS POSÉES : {quest_json}\n\nHISTORIQUE MAÎTRE :\n{hist or '(vide)'}"
+    )
+    reply = await call_llm(system, user_text, priority=PRIORITY_URGENT,
+                           temperature=0.9, max_tokens=1000) or \
+        "Je suis momentanément hors ligne — réessaie."
+    history.append({"role": "user", "content": user_text})
+    history.append({"role": "assistant", "content": reply})
+    db.set_config(MASTER_CHAT_KEY, json.dumps(history[-40:],
+                                              ensure_ascii=False))
+    cur = db.db().execute(
+        "INSERT INTO chat_log (role, content, channel, created_at) "
+        "VALUES ('assistant', ?, 'master', ?)", (reply, time.time()),
+    )
+    db.db().commit()
+    db.fts_index(ref=f"mchat{cur.lastrowid}", kind="master", title="maîtresse",
+                 body=f"{user_text} {reply}")
+    return reply
 
 
 def add_memory(drawer: str, content: str, topic: str = "",

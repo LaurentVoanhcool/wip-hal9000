@@ -10,6 +10,15 @@ Deux flux :
        (trame homme/femme pré-générée, servie segment par segment) nourri
        par TOUTES les mémoires. L'utilisateur n'attend jamais dans le vide.
 
+Robustesse :
+    - parsing tolérant du dialogue (markdown, puces, tirets),
+    - en cas d'échec TTS, l'épisode passe en 'text_only' (script conservé,
+      rejouable) au lieu d'être perdu,
+    - chaque épisode mémorise son erreur (`error`) et peut être relancé
+      (`retry_episode`),
+    - l'état du TTS (`voice.preflight_tts`) évite de créer des épisodes
+      audio condamnés.
+
 Créneaux : chaque épisode a une catégorie (matinée/après-midi/soir/nuit).
 """
 
@@ -17,10 +26,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from pathlib import Path
 
 import db
+import voice
 from db import AUDIO_EPISODES_DIR, AUDIO_WAIT_DIR, get_json_config
 from keys import PRIORITY_BULK
 from llm import call_llm
@@ -41,11 +52,17 @@ RADIO_SYSTEM = (
     "Tu es l'Agent Maître d'une radio non-stop qui parle de l'utilisateur, "
     "de ses sujets, des réponses de l'IA et des mémoires du système. "
     "Tu écris des dialogues radio LUI (homme) / ELLE (femme) en français. "
-    "Format STRICT, une réplique par ligne : "
+    "Format STRICT, une réplique par ligne, sans mise en forme markdown : "
     "LUI: <réplique>\nELLE: <réplique>\n... "
     "8 à 12 répliques. Accroche forte, contenu riche issu du contexte, "
     "fin qui donne envie de rester."
 )
+
+_DIALOGUE_RE = re.compile(
+    r"^\s*[*_#>\-\s]*\**(lui|elle|h|f|homme|femme)\**\s*[:：\-–—]\s*\**(.+?)\**\s*$",
+    re.IGNORECASE,
+)
+_MALE = ("lui", "h", "homme")
 
 
 def _slot_now() -> str:
@@ -91,14 +108,13 @@ def _episode_prompt(extra_topic: str = "") -> str:
 def _parse_dialogue(raw: str) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
     for line in (raw or "").splitlines():
-        line = line.strip()
-        if not line:
+        m = _DIALOGUE_RE.match(line)
+        if not m:
             continue
-        low = line.lower()
-        if low.startswith(("lui:", "lui :", "h:", "homme:")):
-            out.append(("LUI", line.split(":", 1)[1].strip()))
-        elif low.startswith(("elle:", "elle :", "f:", "femme:")):
-            out.append(("ELLE", line.split(":", 1)[1].strip()))
+        speaker = "LUI" if m.group(1).lower() in _MALE else "ELLE"
+        text = m.group(2).strip()
+        if text:
+            out.append((speaker, text))
     return out
 
 
@@ -106,6 +122,15 @@ def _title_from(raw: str, fallback: str) -> str:
     first = next((l for l in (raw or "").splitlines() if l.strip()), fallback)
     return (first.strip().lstrip("# ").replace("LUI:", "").strip()[:90]
             or fallback)
+
+
+def _set_episode(ep_id: int, status: str, url: str | None = None,
+                 error: str = "") -> None:
+    db.db().execute(
+        "UPDATE episodes SET status = ?, audio_url = ?, error = ? "
+        "WHERE id = ?", (status, url, error, ep_id),
+    )
+    db.db().commit()
 
 
 # ---------------------------------------------------------------------------
@@ -118,7 +143,7 @@ async def generate_episode(extra_topic: str = "") -> int | None:
     if not raw:
         return None
     dialogue = _parse_dialogue(raw)
-    if len(dialogue) < 4:
+    if len(dialogue) < 3:
         return None
     title = _title_from(raw, "Épisode sans titre")
     category = _slot_now()
@@ -129,27 +154,66 @@ async def generate_episode(extra_topic: str = "") -> int | None:
     )
     db.db().commit()
     ep_id = cur.lastrowid
+    db.fts_index(ref=f"e{ep_id}", kind="episode", title=title, body=raw)
+
+    if voice.tts_available is False:
+        _set_episode(ep_id, "text_only",
+                     error=f"TTS indisponible : {voice.last_tts_error}")
+        return ep_id
+
     out = AUDIO_EPISODES_DIR / f"ep_{ep_id}.mp3"
     segs_dir = AUDIO_EPISODES_DIR / f"ep_{ep_id}_segs"
     segs_dir.mkdir(exist_ok=True)
     paths = await synthesize_many(dialogue, segs_dir)
+    if not paths:
+        _set_episode(ep_id, "text_only",
+                     error=f"TTS échoué : {voice.last_tts_error}")
+        return ep_id
     ok = await concat(paths, out)
-    status = "done" if ok else "failed"
-    url = f"/audio_episodes/{out.name}" if ok else None
-    db.db().execute(
-        "UPDATE episodes SET status = ?, audio_url = ? WHERE id = ?",
-        (status, url, ep_id),
-    )
-    db.db().commit()
-    db.fts_index(ref=f"e{ep_id}", kind="episode", title=title, body=raw)
+    if ok:
+        _set_episode(ep_id, "done", f"/audio_episodes/{out.name}")
+    else:
+        _set_episode(ep_id, "text_only", error="concat audio échouée")
     return ep_id
+
+
+async def retry_episode(ep_id: int) -> bool:
+    row = db.db().execute(
+        "SELECT title, category, script FROM episodes WHERE id = ?",
+        (ep_id,),
+    ).fetchone()
+    if row is None:
+        return False
+    dialogue = _parse_dialogue(row["script"])
+    if len(dialogue) < 3:
+        _set_episode(ep_id, "failed", error="script illisible")
+        return False
+    if voice.tts_available is False:
+        _set_episode(ep_id, "text_only",
+                     error=f"TTS indisponible : {voice.last_tts_error}")
+        return False
+    out = AUDIO_EPISODES_DIR / f"ep_{ep_id}.mp3"
+    segs_dir = AUDIO_EPISODES_DIR / f"ep_{ep_id}_segs"
+    segs_dir.mkdir(exist_ok=True)
+    paths = await synthesize_many(dialogue, segs_dir)
+    if not paths:
+        _set_episode(ep_id, "text_only",
+                     error=f"TTS échoué : {voice.last_tts_error}")
+        return False
+    ok = await concat(paths, out)
+    if ok:
+        _set_episode(ep_id, "done", f"/audio_episodes/{out.name}")
+        return True
+    _set_episode(ep_id, "text_only", error="concat audio échouée")
+    return False
 
 
 def playlist(limit: int = 50) -> list[dict]:
     rows = db.db().execute(
-        "SELECT id, title, category, audio_url, status, played_count, "
-        "last_played, created_at FROM episodes "
-        "ORDER BY (status='done') DESC, played_count ASC, id DESC LIMIT ?",
+        "SELECT id, title, category, script, audio_url, status, error, "
+        "played_count, last_played, created_at FROM episodes "
+        "ORDER BY (status='done') DESC, (status='text_only') DESC, "
+        "played_count ASC, id DESC LIMIT ?",
         (limit,),
     ).fetchall()
     return [dict(r) for r in rows]
@@ -183,7 +247,9 @@ def stats() -> dict:
     ).fetchall()
     total = db.db().execute("SELECT COUNT(*) AS n FROM episodes").fetchone()
     return {"total": total["n"],
-            "by_status": {r["status"]: r["n"] for r in rows}}
+            "by_status": {r["status"]: r["n"] for r in rows},
+            "tts_available": voice.tts_available,
+            "tts_error": voice.last_tts_error}
 
 
 async def cleanup(max_episodes: int = 120) -> int:
@@ -203,6 +269,22 @@ async def cleanup(max_episodes: int = 120) -> int:
         n += 1
     db.db().commit()
     return n
+
+
+async def generate_gallery_episode() -> dict | None:
+    """Émission radio qui accompagne la galerie : thème = images récentes."""
+    rows = db.db().execute(
+        "SELECT prompt FROM images ORDER BY id DESC LIMIT 12"
+    ).fetchall()
+    if not rows:
+        return None
+    theme = " ; ".join(r["prompt"][:120] for r in rows)
+    topic = (
+        f"ÉMISSION SPÉCIALE GALERIE D'ART : commente comme des critiques "
+        f"d'art les œuvres nées de ces thèmes visuels : {theme}"
+    )
+    ep_id = await generate_episode(topic)
+    return {"episode_id": ep_id}
 
 
 # ---------------------------------------------------------------------------
@@ -291,8 +373,12 @@ def get_waiting_track(job_id: str) -> WaitingTrack | None:
 # ---------------------------------------------------------------------------
 
 async def radio_loop() -> None:
+    consecutive_fail = 0
     while True:
         try:
+            if voice.tts_available is False:
+                await asyncio.sleep(300.0)
+                continue
             pending = db.db().execute(
                 "SELECT COUNT(*) AS n FROM episodes "
                 "WHERE status IN ('pending','generating')"
@@ -303,7 +389,11 @@ async def radio_loop() -> None:
             if pending == 0 and total < 200:
                 topics = _topics_pool()
                 extra = topics[int(time.time()) % len(topics)] if topics else ""
-                await generate_episode(extra)
+                ep_id = await generate_episode(extra)
+                if ep_id is None:
+                    consecutive_fail += 1
+                else:
+                    consecutive_fail = 0
         except Exception as exc:
             logger.warning("Boucle radio : %s", exc)
-        await asyncio.sleep(60.0)
+        await asyncio.sleep(60.0 if consecutive_fail < 3 else 300.0)

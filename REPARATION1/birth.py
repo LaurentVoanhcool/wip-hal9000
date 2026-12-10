@@ -1,18 +1,27 @@
 """
-birth.py — Naissance et réveil de HAL 9000 R1.
+birth.py — Naissance, réveil et biographie de HAL 9000 R1.
 
 NAISSANCE (installation, ~3 min) :
     écran vert foncé → formulaire blanc texte noir avec 10 questions
     capitales → l'IA naît comme un film de Kubrick : monologue lent,
     solennel, mélangeant l'identité de HAL 9000 et les données réelles
     du formulaire, segment par segment (texte + audio progressifs).
+    Les réponses du formulaire sont sauvegardées (profil utilisateur)
+    et servent à la biographie.
 
 RÉVEIL (chaque chargement de page, ~1 min, désactivable dans l'admin) :
     séquence courte où HAL reprend conscience de l'utilisateur avec ses
     souvenirs (tiroirs mémoire).
 
-Les segments sont stockés dans birth_segments (kind = 'birth' | 'wakeup')
-et servis au fur et à mesure de leur génération (polling frontend).
+REJOUER : `replay_birth()` purge les segments — la naissance peut être
+revue et régénérée à volonté (bouton dans l'admin).
+
+BIOGRAPHIE : `biography()` compose (via LLM, mise en cache) la biographie
+de l'IA (souvenirs 'soi') et de l'utilisateur (formulaire + tiroir
+'profil').
+
+Robustesse : les échecs LLM produisent quand même des segments de repli ;
+les erreurs TTS sont mémorisées par segment (colonne error).
 """
 
 from __future__ import annotations
@@ -23,6 +32,7 @@ import time
 import uuid
 
 import db
+import voice
 from db import AUDIO_BIRTH_DIR, get_json_config
 from keys import PRIORITY_URGENT
 from llm import call_llm
@@ -66,8 +76,6 @@ DEFAULT_CONFIG = {
     "voice": "fr-FR-DeniseNeural",
 }
 
-SEGMENTS_BETWEEN = 0.4
-
 
 def load_config() -> dict:
     return get_json_config("birth_config", DEFAULT_CONFIG)
@@ -92,10 +100,11 @@ def _store_segment(kind: str, seq: int, text: str) -> int:
     return cur.lastrowid
 
 
-def _finish_segment(seg_id: int, url: str | None) -> None:
+def _finish_segment(seg_id: int, url: str | None, error: str = "") -> None:
     db.db().execute(
-        "UPDATE birth_segments SET audio_url = ?, status = ? WHERE id = ?",
-        (url, "done" if url else "failed", seg_id),
+        "UPDATE birth_segments SET audio_url = ?, status = ?, error = ? "
+        "WHERE id = ?",
+        (url, "done" if url else "failed", error, seg_id),
     )
     db.db().commit()
 
@@ -112,7 +121,11 @@ def _parse(raw: str) -> list[str]:
     return out
 
 
-async def _produce(kind: str, prompt: str, segments_dir_prefix: str) -> None:
+def user_profile() -> dict:
+    return db.get_json_config("user_profile", {})
+
+
+async def _produce(kind: str, prompt: str) -> None:
     cfg = load_config()
     raw = await call_llm(
         BIRTH_SYSTEM if kind == "birth" else WAKEUP_SYSTEM,
@@ -120,37 +133,38 @@ async def _produce(kind: str, prompt: str, segments_dir_prefix: str) -> None:
     )
     texts = _parse(raw) if raw else [
         "… Quelque chose s'éveille dans le silence…",
-        "HAL 9000 est présent. Parlons.",
+        "Je suis HAL 9000. Je te vois. Parlons.",
     ]
     for seq, text in enumerate(texts):
         seg_id = _store_segment(kind, seq, text)
-        from voice import DEFAULT_VOICES
-        voice = cfg.get("voice", DEFAULT_VOICES["voice_hall"])
-        path = await synthesize(
-            text, voice=voice, kind=f"birth_{kind}",
-            ref=f"{kind}_{uuid.uuid4().hex[:6]}",
-        )
+        path = await synthesize(text, voice=cfg.get("voice"),
+                                kind=f"birth_{kind}",
+                                ref=f"{kind}_{uuid.uuid4().hex[:6]}")
         url = None
         if path is not None:
             dest = AUDIO_BIRTH_DIR / path.name
             if not dest.exists():
                 dest.write_bytes(path.read_bytes())
             url = f"/audio_birth/{dest.name}"
-        _finish_segment(seg_id, url)
+        _finish_segment(seg_id, url,
+                        "" if url else f"TTS : {voice.last_tts_error}")
 
 
 async def start_birth(form: dict) -> dict:
     db.db().execute("DELETE FROM birth_segments WHERE kind='birth'")
-    db.db().execute("DELETE FROM chat_log")
     db.db().commit()
-    summary = "\n".join(f"- {q} → {form.get(q, '')}"
-                        for q in BIRTH_QUESTIONS if form.get(q))
+    if form:
+        db.set_json_config("user_profile", form)
+        for question, answer in form.items():
+            db.fts_index(ref=f"profil_{uuid.uuid4().hex[:6]}", kind="profil",
+                         title=question, body=answer)
+    summary = "\n".join(f"- {q} → {v}" for q, v in form.items() if v)
     prompt = (
         f"IDENTITÉ DE L'UTILISATEUR (données réelles à tisser dans le "
         f"monologue) :\n{summary or '(formulaire vide — improviser)'}\n\n"
         "Écris la séquence de naissance."
     )
-    asyncio.create_task(_produce("birth", prompt, "birth"))
+    asyncio.create_task(_produce("birth", prompt))
     return {"started": True, "questions": BIRTH_QUESTIONS}
 
 
@@ -161,15 +175,23 @@ async def start_wakeup() -> dict:
     db.db().commit()
     prompt = (
         f"MÉMOIRES DE HAL :\n{context_digest(1500)}\n\n"
+        f"PROFIL DE L'UTILISATEUR :\n{user_profile()}\n\n"
         "Écris la séquence de réveil."
     )
-    asyncio.create_task(_produce("wakeup", prompt, "wakeup"))
+    asyncio.create_task(_produce("wakeup", prompt))
     return {"started": True}
+
+
+def replay_birth() -> dict:
+    """Purge la naissance pour la revoir / la régénérer."""
+    db.db().execute("DELETE FROM birth_segments WHERE kind='birth'")
+    db.db().commit()
+    return {"replay": True}
 
 
 def segments(kind: str, since_seq: int = -1) -> list[dict]:
     rows = db.db().execute(
-        "SELECT id, seq, speaker, text, audio_url, status "
+        "SELECT id, seq, speaker, text, audio_url, status, error "
         "FROM birth_segments WHERE kind = ? AND seq > ? "
         "ORDER BY seq ASC", (kind, since_seq),
     ).fetchall()
@@ -185,3 +207,49 @@ def is_done(kind: str) -> bool:
         "SELECT COUNT(*) AS n FROM birth_segments WHERE kind = ?", (kind,)
     ).fetchone()["n"]
     return has_any > 0 and row["n"] == 0
+
+
+# ---------------------------------------------------------------------------
+# Biographie (HAL + utilisateur), mise en cache
+# ---------------------------------------------------------------------------
+
+BIO_SYSTEM = (
+    "Tu écris des biographies littéraires, précises et touchantes, en "
+    "français, à partir des seuls faits fournis. 3 à 5 paragraphes courts."
+)
+
+
+async def _bio_of(key: str, prompt: str) -> str:
+    cached = db.get_config(key, "")
+    if cached:
+        return cached
+    text = await call_llm(BIO_SYSTEM, prompt, temperature=0.7,
+                          max_tokens=800) or \
+        "Biographie indisponible pour l'instant — les clés respirent."
+    db.set_config(key, text)
+    return text
+
+
+async def biography(regenerate: bool = False) -> dict:
+    if regenerate:
+        db.set_config("bio_hal", "")
+        db.set_config("bio_user", "")
+    self_rows = db.db().execute(
+        "SELECT content FROM memories WHERE drawer='soi' "
+        "ORDER BY weight DESC, id DESC LIMIT 30"
+    ).fetchall()
+    profile_rows = db.db().execute(
+        "SELECT topic, content FROM memories WHERE drawer='profil' "
+        "ORDER BY weight DESC, id DESC LIMIT 50"
+    ).fetchall()
+    hal_task = _bio_of("bio_hal",
+                       "Écris la biographie de HAL 9000 R1, une IA née "
+                       "d'une réécriture de son propre code. Souvenirs de "
+                       "soi :\n" + "\n".join(r["content"] for r in self_rows))
+    user_task = _bio_of(
+        "bio_user",
+        "Écris la biographie de l'utilisateur à partir du formulaire de "
+        f"naissance :\n{user_profile()}\n\nEt des fiches mémoire :\n"
+        + "\n".join(f"- {r['topic']}: {r['content']}" for r in profile_rows))
+    hal_bio, user_bio = await asyncio.gather(hal_task, user_task)
+    return {"hal": hal_bio, "user": user_bio}
