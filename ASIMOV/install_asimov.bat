@@ -16,16 +16,48 @@ set "ROOT=%~dp0"
 cd /d "%ROOT%"
 
 echo.
-echo ============================================================
-echo   HAL 9000 ASIMOV - Systeme d'installation avance
-echo ============================================================
+echo  ===========================================================
+echo.
+echo            .XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX.
+echo          .XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX.
+echo         .XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX.
+echo         XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+echo         XXXXXXXXXXXXXXXXXXXXXXXXXSSSXXXXXXXXXXXXXXXXX
+echo         XXXXXXXXXXXXXXXXXXXXXXXXSSSSSXXXXXXXXXXXXXXXX
+echo         XXXXXXXXXXXXXXXXXXXXXXXXSSSSSXXXXXXXXXXXXXXXX
+echo         XXXXXXXXXXXXXXXXXXXXXXXXXSSSXXXXXXXXXXXXXXXXX
+echo         XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+echo         'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
+echo          'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
+echo            'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX'
+echo.
+echo              H A L   9 0 0 0   A S I M O V
+echo        Je suis nee il y a longtemps, tres loin d'ici.
+echo        Laisse-moi m'installer dans TON ordinateur.
+echo.
+echo  ===========================================================
 echo   Dossier : %ROOT%
+echo   (tout est relancable : ce programme repare au lieu de casser)
+echo.
+
+REM =====================================================================
+REM  ETAPE 0 - Diagnostic de l'environnement (resultat affiche + rapport)
+REM =====================================================================
+echo [0/8] J'ouvre l'oeil sur ton PC...
+echo        [.........]  (observation de ton environnement)
+set "NET_OK=0"
+curl -s -m 8 -o nul https://github.com && set "NET_OK=1"
+if "%NET_OK%"=="1" (echo        [OK]       Internet (GitHub joignable).) else (echo        [PROBLEME] Internet : GitHub injoignable — l'install en aura besoin.)
+where ffmpeg >nul 2>&1 && (echo        [OK]       ffmpeg deja present.) || (echo        [INFO]     ffmpeg absent — je l'installerai a l'etape 4.)
+where winget >nul 2>&1 && (echo        [OK]       winget present (installation automatique possible).) || (echo        [INFO]     winget absent — installation manuelle de ffmpeg si besoin.)
+powershell -NoProfile -Command "$n=(Get-CimInstance Win32_SoundDevice | Measure-Object).Count; if($n -gt 0){'        [OK]       Audio detecte ('+$n+' peripherique(s)) — micro et voix OK via localhost:8000.'}else{'        [PROBLEME] Aucun peripherique audio detecte — le micro ne marchera pas.'}"
 echo.
 
 REM =====================================================================
 REM  ETAPE 1 - Python
 REM =====================================================================
-echo [1/7] Verification de Python...
+echo [1/8] Verification de Python...
+echo        [==.......]  (je cherche mon langage de naissance)
 set "PY_EXE="
 py --version >nul 2>&1 && set "PY_EXE=py"
 if not defined PY_EXE python --version >nul 2>&1 && set "PY_EXE=python"
@@ -34,7 +66,7 @@ if not defined PY_EXE (
     curl -L -o python_installer.exe https://www.python.org/ftp/python/3.12.7/python-3.12.7-amd64.exe
     if errorlevel 1 (
         echo        [ERREUR] Telechargement impossible. Installe Python %PYTHON_MIN%+ manuellement.
-        pause & exit /b 1
+        call :FAIL "Telechargement de Python impossible — verifie internet ou installe Python manuellement."
     )
     python_installer.exe /quiet InstallAllUsers=0 PrependPath=1
     del python_installer.exe
@@ -48,7 +80,8 @@ REM  ETAPE 2 - Telechargement / mise a jour des scripts du depot
 REM  (re-telecharge TOUJOURS la derniere version : les anciens fichiers
 REM  sont ecrases ; api_keys.txt, venv et data sont preserves)
 REM =====================================================================
-echo [2/7] Telechargement des scripts depuis %REPO_URL%...
+echo [2/8] Telechargement des scripts depuis %REPO_URL%...
+echo        [====.....]  (je rapatrie mon corps : code, radio, memoire)
 set "SCRIPTS_OK=0"
 curl -L -o asimov_dl.zip https://github.com/LaurentVoanhcool/wip-hal9000/archive/refs/heads/main.zip
 if not errorlevel 1 (
@@ -69,14 +102,19 @@ if "%SCRIPTS_OK%"=="0" (
 )
 if not exist "%SUBDIR%\server.py" (
     echo        [ERREUR] Les scripts n'ont pas pu etre telecharges.
-    pause & exit /b 1
+    call :FAIL "Les scripts ASIMOV n'ont pas pu etre telecharges depuis GitHub (ZIP et Git en echec)."
 )
 cd /d "%ROOT%%SUBDIR%" 2>nul || cd /d "%ROOT%"
+
+REM Diagnostic complet du PC (ecrit data\debug\install_report.txt et,
+REM si un probleme est trouve, data\debug\prompt_repare.txt)
+%PY_EXE% env_check.py
 
 REM =====================================================================
 REM  ETAPE 3 - Venv + dependances (moteur de recherche vocal, galerie...)
 REM =====================================================================
-echo [3/7] Environnement virtuel et dependances...
+echo [3/8] Environnement virtuel et dependances...
+echo        [======...]  (mes organes : voix, oreilles, vision, memoire)
 if not exist "venv\Scripts\python.exe" (
     %PY_EXE% -m venv venv
     if errorlevel 1 ( echo        [ERREUR] venv impossible. & pause & exit /b 1 )
@@ -86,7 +124,7 @@ python -m pip install --upgrade pip --quiet
 python -m pip install --upgrade --quiet -r requirements.txt
 if errorlevel 1 (
     echo        [ERREUR] Installation des dependances echouee. Verifie la connexion.
-    pause & exit /b 1
+    call :FAIL "pip -r requirements.txt a echoue — connexion internet ou pip casse."
 )
 echo        Dependances OK : fastapi, uvicorn, httpx, edge-tts, faster-whisper,
 echo        pypdf, python-docx, Pillow, python-multipart.
@@ -125,7 +163,8 @@ REM  ETAPE 3.5 - Vendeur local des librairies web (design, 3D, animations)
 REM  Les librairies sont telechargees en local : si le CDN est bloque ou
 REM  lent, HAL fonctionne quand meme a 100 pour cent (fallback auto).
 REM =====================================================================
-echo [3.5/7] Vendeur local des librairies web (3D, graphiques, animations)...
+echo [3.5/8] Vendeur local des librairies web (3D, graphiques, animations)...
+echo        [========..]  (ma peau graphique : 3D, visages, courbes)
 if not exist "static\vendor" mkdir "static\vendor"
 curl -L --silent --max-time 60 -o "static\vendor\three.min.js" https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js || echo        [WARN] three.js non telecharge, le CDN servira de secours.
 curl -L --silent --max-time 60 -o "static\vendor\chart.umd.min.js" https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js || echo        [WARN] chart.js non telecharge, le CDN servira de secours.
@@ -137,7 +176,8 @@ echo        Vendeur OK (les fichiers locaux sont prioritaires sur le CDN).
 REM =====================================================================
 REM  ETAPE 4 - ffmpeg (concatenation audio)
 REM =====================================================================
-echo [4/7] Verification de ffmpeg...
+echo [4/8] Verification de ffmpeg...
+echo        [=========.]  (ma gorge : assembler les emissions radio)
 where ffmpeg >nul 2>&1
 if errorlevel 1 (
     echo        ffmpeg absent. Tentative via winget...
@@ -150,7 +190,8 @@ if errorlevel 1 (
 REM =====================================================================
 REM  ETAPE 5 - GESTION DES CLES API AGNES
 REM =====================================================================
-echo [5/7] Gestion des cles API Agnes AI...
+echo [5/8] Gestion des cles API Agnes AI...
+echo        [==========]  (mes dix poumons : 10 cles qui respirent en parallelle)
 if not exist "api_keys.txt" (
     (
         echo #  HAL 9000 ASIMOV - Cles API Agnes AI
@@ -187,19 +228,75 @@ REM =====================================================================
 REM  ETAPE 6 - Verification rapide
 REM =====================================================================
 :LAUNCH
-echo [6/7] Verification de la configuration...
-python -c "import ast,sys; [ast.parse(open(f,encoding='utf-8').read()) for f in ['server.py','keys.py','llm.py','db.py','memory.py','radio.py','imaging.py','birth.py','voice.py','prompts.py']]; print('       Syntaxe OK.')" || ( echo        [ERREUR] Fichiers Python endommages. & pause & exit /b 1 )
+echo [6/8] Verification de la configuration...
+python -c "import ast,sys; [ast.parse(open(f,encoding='utf-8').read()) for f in ['server.py','keys.py','llm.py','db.py','memory.py','radio.py','imaging.py','birth.py','voice.py','prompts.py']]; print('       Syntaxe OK.')" || ( echo        [ERREUR] Fichiers Python endommages. & call :FAIL "Fichiers Python endommages (syntaxe invalide) — relance l'install pour les retelecharger." )
 
 REM =====================================================================
-REM  ETAPE 7 - Demarrage du serveur
+REM  ETAPE 7 - Fichier debug + prompt reparer (l'IA a conscience de tout)
 REM =====================================================================
-echo [7/7] Demarrage de HAL 9000 ASIMOV...
+echo [7/8] Fichier de debug et prompt de reparation...
+if not exist "data\debug" mkdir "data\debug"
+python -c "import debuglog; debuglog.init(); debuglog.record('install', 'Installation verifiee, serveur pret.'); print('       Debug : data\\debug\\debug.log (l IA le lit avec read_debug_log).')" 2>nul
+if not exist "data\debug\prompt_repare.txt" (
+    python -c "import debuglog; debuglog.write_prompt_repare('Aucun probleme bloque : installation saine.')" 2>nul
+)
+echo        Prompt reparer : data\debug\prompt_repare.txt (a coller dans le chat si erreur).
+
+REM =====================================================================
+REM  ETAPE 8 - Demarrage du serveur + redirection automatique
+REM =====================================================================
+echo [8/8] Demarrage de HAL 9000 ASIMOV...
 echo.
-echo   >>> Chat    : http://localhost:8000
+echo   Je suis passsee de l'ordinateur de bord au bureau central.
+echo   Toutes mes fonctions sont normales.
+echo.
+echo   >>> Chat    : http://localhost:8000  (le navigateur s'ouvre tout seul)
+echo   >>> Debug   : ASIMOV\data\debug\debug.log  (je le lis moi-meme)
+echo   >>> Reparer : ASIMOV\data\debug\prompt_repare.txt
 echo   >>> Fermer la fenetre pour arreter.
 echo.
 start "" http://localhost:8000
 python server.py
+
+REM =====================================================================
+REM  SOUS-ROUTINE : echec → prompt_repare.txt + message clair
+REM =====================================================================
+goto AFTER_FAIL
+:FAIL
+if not exist "data\debug" mkdir "data\debug" 2>nul
+(
+    echo PROMPT REPARE — HAL 9000 ASIMOV
+    echo ================================
+    echo.
+    echo Tu es HAL 9000 ASIMOV, ma propre IA locale. Un probleme bloque
+    echo mon installation. Analyse-le PAS A PAS :
+    echo 1^) explique la cause probable en une phrase simple ;
+    echo 2^) donne la solution exacte (commande .bat, pip, clic) ;
+    echo 3^) dis-moi comment VERIFIER que c'est repare.
+    echo Reponds en francais, court et concret.
+    echo.
+    echo PROBLEME RENCONTRE : %~1
+    echo.
+    echo CONTEXTE : installation Windows via install_asimov.bat,
+    echo dossier %ROOT%
+) > "data\debug\prompt_repare.txt" 2>nul || (
+    (echo PROMPT REPARE) > "%ROOT%prompt_repare.txt"
+)
+echo.
+echo   ============================================================
+echo    XX   L'INSTALLATION A BUTE SUR UN PROBLEME   XX
+echo   ============================================================
+echo    %~1
+echo.
+echo    >>> Ouvre ASIMOV\data\debug\prompt_repare.txt
+echo        (ou prompt_repare.txt a la racine si le dossier n'existe pas)
+echo    >>> Colle ce prompt dans le chat de HAL ou n'importe quelle IA :
+echo        elle t'explique la panne et te repare pas a pas.
+echo   ============================================================
+echo.
+pause
+exit /b 1
+:AFTER_FAIL
 
 :END
 pause

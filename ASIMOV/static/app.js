@@ -553,12 +553,12 @@ let micTimeout = null;
 async function sendVoice() {
   if (!window.isSecureContext) {
     alert("Le micro exige une origine sécurisée.\nOuvre le chat via " +
-          "http://127.0.0.1:8000 (pas une IP locale type 192.168.x.x).");
+          "http://localhost:8000 (pas une IP locale type 192.168.x.x).");
     return;
   }
   if (!navigator.mediaDevices || !window.MediaRecorder) {
     alert("Micro non disponible dans ce navigateur.\n" +
-          "Utilise Chrome, Edge ou Firefox récent, via http://127.0.0.1:8000.");
+          "Utilise Chrome, Edge ou Firefox récent, via http://localhost:8000.");
     return;
   }
   if (micRecorder && micRecorder.state === "recording") {
