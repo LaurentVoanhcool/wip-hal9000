@@ -197,3 +197,196 @@ body {
 .nav-link.active { font-weight: 600; }
 #health-dot { transition: background .3s; }
 .list-group-item small { color: #666; }
+
+/* =====================================================================
+   COUCHE DESIGN « TOKYO PLASTIC × 2ADVANCED » — néon, verre, glow.
+   S'ajoute par-dessus la base : fond sombre profond, cartes de verre,
+   accents néon cyan/vert HAL, micro-animations.
+   ===================================================================== */
+
+:root {
+  --hal-bg: #05070d;
+  --hal-panel: rgba(13, 20, 30, 0.72);
+  --hal-neon: #2cf6b3;
+  --hal-neon2: #ff2d78;
+  --hal-neon3: #57b6ff;
+  --hal-border: rgba(44, 246, 179, 0.25);
+}
+
+body {
+  background:
+    radial-gradient(1200px 500px at 80% -10%, rgba(44, 246, 179, 0.07), transparent 60%),
+    radial-gradient(900px 400px at 0% 110%, rgba(87, 182, 255, 0.06), transparent 60%),
+    var(--hal-bg) !important;
+  color: #d9efe4 !important;
+  background-attachment: fixed;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(rgba(44, 246, 179, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(44, 246, 179, 0.03) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 50% 0%, black 0%, transparent 75%);
+}
+
+#screen-app { position: relative; z-index: 1; }
+
+.navbar, .card, .modal-content, .form-control, .form-select {
+  background: var(--hal-panel) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--hal-border) !important;
+  color: #d9efe4 !important;
+  box-shadow: 0 0 24px rgba(0, 0, 0, 0.45);
+  border-radius: 14px !important;
+}
+
+.card-header {
+  background: linear-gradient(90deg, rgba(44, 246, 179, 0.12), transparent) !important;
+  border-bottom: 1px solid var(--hal-border) !important;
+  color: var(--hal-neon) !important;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.82rem;
+}
+
+.nav-link { color: #9fc4b2 !important; transition: all 0.2s ease; }
+.nav-link:hover { color: var(--hal-neon) !important; text-shadow: 0 0 12px rgba(44, 246, 179, 0.8); }
+.nav-link.active {
+  color: #052210 !important;
+  background: var(--hal-neon) !important;
+  box-shadow: 0 0 18px rgba(44, 246, 179, 0.55);
+}
+
+.btn-dark, .btn-primary {
+  background: linear-gradient(135deg, #0f2f22, #123b2b) !important;
+  border: 1px solid var(--hal-border) !important;
+  color: var(--hal-neon) !important;
+  transition: transform 0.15s ease, box-shadow 0.2s ease;
+}
+.btn-dark:hover, .btn-primary:hover {
+  box-shadow: 0 0 20px rgba(44, 246, 179, 0.5);
+  transform: translateY(-1px);
+}
+.btn-outline-dark, .btn-outline-primary {
+  border-color: var(--hal-border) !important;
+  color: #bfe9d6 !important;
+}
+
+.form-control, .form-select { border-color: rgba(44, 246, 179, 0.18) !important; }
+.form-control:focus, .form-select:focus {
+  border-color: var(--hal-neon) !important;
+  box-shadow: 0 0 0 0.2rem rgba(44, 246, 179, 0.15) !important;
+}
+
+.list-group-item {
+  background: transparent !important;
+  border-color: rgba(44, 246, 179, 0.12) !important;
+  color: #d9efe4 !important;
+}
+
+a { color: var(--hal-neon3) !important; }
+
+/* Barre de progression réseau (chaque clic réagit) */
+.net-loader {
+  position: fixed;
+  top: 0; left: 0;
+  height: 3px;
+  width: 0%;
+  background: linear-gradient(90deg, var(--hal-neon), var(--hal-neon3));
+  box-shadow: 0 0 12px rgba(44, 246, 179, 0.9);
+  z-index: 3000;
+  opacity: 0;
+  transition: width 0.3s ease, opacity 0.3s ease;
+}
+.net-loader.on {
+  width: 88%;
+  opacity: 1;
+  animation: netpulse 1.1s ease-in-out infinite alternate;
+}
+@keyframes netpulse {
+  from { width: 30%; } to { width: 88%; }
+}
+
+/* Spinners de boutons : jamais de clic sans feedback */
+button.btn-busy { position: relative; color: transparent !important; pointer-events: none; }
+button.btn-busy::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 14px; height: 14px;
+  border: 2px solid rgba(44, 246, 179, 0.3);
+  border-top-color: var(--hal-neon);
+  border-radius: 50%;
+  animation: spinspin 0.7s linear infinite;
+}
+@keyframes spinspin { to { transform: rotate(360deg); } }
+
+/* Défilé AJAX des clés API */
+.key-marquee {
+  overflow: hidden;
+  border: 1px solid var(--hal-border);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  padding: 4px 0;
+}
+.key-marquee span {
+  display: inline-block;
+  padding-left: 100%;
+  animation: marquee 26s linear infinite;
+  color: var(--hal-neon);
+  font-size: 0.82rem;
+  text-shadow: 0 0 8px rgba(44, 246, 179, 0.4);
+}
+@keyframes marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-100%); }
+}
+
+/* Porte d'allumage de la naissance (autorise l'audio) */
+.birth-gate { margin-top: 24px; animation: gatepulse 2.2s ease-in-out infinite; }
+@keyframes gatepulse {
+  0%, 100% { opacity: 0.85; } 50% { opacity: 1; }
+}
+#birth-ignite {
+  font-size: 1.1rem;
+  letter-spacing: 0.12em;
+  animation: igniteshine 2.4s ease-in-out infinite;
+}
+@keyframes igniteshine {
+  0%, 100% { box-shadow: 0 0 10px rgba(44, 246, 179, 0.3); }
+  50% { box-shadow: 0 0 30px rgba(44, 246, 179, 0.8); }
+}
+
+/* Formulaire premier lancement — clés API */
+.keys-setup {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  background: rgba(3, 6, 12, 0.86);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.keys-setup-card {
+  max-width: 560px;
+  width: 92%;
+  border-radius: 18px;
+  padding: 26px;
+  border: 1px solid var(--hal-neon);
+  box-shadow: 0 0 60px rgba(44, 246, 179, 0.25);
+  animation: cardin 0.5s ease;
+}
+@keyframes cardin {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}

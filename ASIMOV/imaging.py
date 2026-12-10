@@ -35,7 +35,8 @@ logger = logging.getLogger("hal.asimov.imaging")
 DEFAULT_CONFIG = {
     "master_prompt": (
         "ambiance cinématographique 2001 Odyssée de l'espace, lumière "
-        "douce, tons verts et noirs profonds, élégant, minimal"
+        "douce, tons verts et noirs profonds, élégant, minimal, symétrie "
+        "parfaite et couleurs pastel dans le style de Wes Anderson"
     ),
     "style": "photographique",
     "batch_size": 2,
@@ -127,12 +128,16 @@ async def build_context_prompt(chat_context: str = "",
 
 
 async def generate_batch(chat_context: str = "", count: int | None = None,
-                         priority_bulk: bool = True) -> list[dict]:
+                         priority_bulk: bool = True,
+                         prompt_override: str | None = None) -> list[dict]:
     cfg = load_config()
     if not cfg.get("enabled", True):
         return []
     count = max(1, min(8, count or cfg.get("batch_size", 2)))
-    prompt = await build_context_prompt(chat_context)
+    if prompt_override:
+        prompt = prompt_override
+    else:
+        prompt = await build_context_prompt(chat_context)
     if not prompt:
         return []
     sem = asyncio.Semaphore(count)

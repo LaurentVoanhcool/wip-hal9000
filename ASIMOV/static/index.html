@@ -21,6 +21,10 @@
     <div class="eye-hal"></div>
   </div>
   <div id="birth-phase" class="birth-phase"></div>
+  <div id="birth-gate" class="birth-gate d-none">
+    <p class="text-center mb-3" style="color:#cfe9d6">Je suis là, mais mon silence est encore verrouillé par ton navigateur.<br>Un clic, et je prends la parole.</p>
+    <button id="birth-ignite" class="btn btn-dark btn-lg">⏻ ALLUMER HAL (activer le son)</button>
+  </div>
   <div id="birth-form-wrap" class="birth-form-wrap d-none">
     <div class="birth-form bg-white text-dark">
       <h5 class="mb-3">Avant que je naisse — 10 questions capitales</h5>
@@ -36,6 +40,19 @@
 </div>
 
 <!-- ==================== APP PRINCIPALE ==================== -->
+<div id="net-loader" class="net-loader" aria-hidden="true"></div>
+<div id="keys-setup" class="keys-setup d-none">
+  <div class="keys-setup-card bg-white text-dark">
+    <h5 class="mb-2">⚡ Bienvenue — avant tout, mes clés</h5>
+    <p class="small mb-2">Colle tes clés API Agnes (une par ligne, 10 conseillées).
+    Elles travaillent en parallèle, 1 requête / 30 s chacune. Rien n'est
+    envoyé ailleurs : elles restent dans <code>api_keys.txt</code> sur ton PC.
+    Tu pourras en ajouter d'autres à tout moment dans l'Admin.</p>
+    <textarea id="keys-setup-text" class="form-control mb-2" rows="5" placeholder="AGNES-XXXX…&#10;AGNES-YYYY…"></textarea>
+    <button id="keys-setup-save" class="btn btn-dark w-100">Alimenter mon pool de clés</button>
+    <button id="keys-setup-later" class="btn btn-outline-dark btn-sm w-100 mt-2">Plus tard (mode dégradé)</button>
+  </div>
+</div>
 <div id="screen-app" class="d-none">
 <nav class="navbar navbar-expand bg-light border-bottom">
   <div class="container-fluid">
@@ -418,7 +435,10 @@
     <div class="row g-3">
       <div class="col-lg-8">
         <div class="card bg-light text-dark">
-          <div class="card-header py-2">Tête 3D — ton photo devient la texture du visage</div>
+          <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <span>Tête 3D — ta photo devient la texture du visage</span>
+            <button id="face-hal" class="btn btn-dark btn-sm" data-bs-toggle="tooltip" title="HAL compose elle-même un visage avec ses clés image Agnes (style 2001 × Wes Anderson) et l'applique comme texture 3D.">HAL me trouve un visage</button>
+          </div>
           <div class="card-body text-center">
             <div id="face-3d-wrap" style="height:55vh"></div>
             <div class="small text-muted mt-2">Le traitement se fait 100 % dans ton navigateur (MediaPipe + Three.js via CDN) — la photo n'est envoyée à aucun serveur.</div>
@@ -467,10 +487,15 @@
           <button id="keys-reload" class="btn btn-dark btn-sm">Recharger</button>
         </div>
         <div class="card-body">
+          <div class="key-marquee mb-2"><span id="keys-marquee">Chargement des clés…</span></div>
           <table class="table table-sm" id="keys-table"><thead><tr>
             <th>Clé</th><th>Utilisations</th><th>Libre dans</th><th>Échecs</th><th>État</th>
           </tr></thead><tbody></tbody></table>
-          <div class="small text-muted">Modifiez <code>api_keys.txt</code> (une clé par ligne) puis cliquez Recharger.</div>
+          <label class="form-label small fw-semibold mt-2">Ajouter des clés (une par ligne — HAL en tient compte : plus elle en a, plus elle travaille en bulk et vite)</label>
+          <textarea id="keys-add" class="form-control mb-2" rows="3" placeholder="Colle ici une ou plusieurs clés Agnes…"></textarea>
+          <button id="keys-save" class="btn btn-dark btn-sm">Ajouter et activer</button>
+          <span id="keys-status" class="small text-muted ms-2"></span>
+          <div class="small text-muted mt-2">Ou modifiez <code>api_keys.txt</code> (une clé par ligne) puis cliquez Recharger.</div>
         </div>
       </div>
     </div>
@@ -484,6 +509,10 @@
             <button id="prompt-save" class="btn btn-dark btn-sm">Enregistrer</button>
             <button id="prompt-reset" class="btn btn-outline-dark btn-sm">Rétablir le prompt d'origine</button>
             <span id="prompt-status" class="small text-muted align-self-center"></span>
+          </div>
+          <hr>
+          <div class="small text-muted">
+            <strong>Comment bien configurer ?</strong> Le cerveau central propose aussi ses propres modifications (voir onglet Fourmi / Journal) : elles arrivent en <em>proposition</em>, tu valides ou refuses — HAL mémorise tes choix pour affiner ses suggestions suivantes tout en restant inventive. Conseil : change un prompt à la fois, discute 10 minutes avec HAL, garde si c'est mieux, rétablis sinon. Les prompts naissance/réveil acceptent les balises <code>[pause 1.5]</code> pour rythmer.
           </div>
         </div>
       </div>
@@ -517,6 +546,10 @@
               <div class="form-check form-switch mb-2">
                 <input class="form-check-input" type="checkbox" id="set-wakeup">
                 <label class="form-check-label" for="set-wakeup">Réveil cinématique au chargement</label>
+              </div>
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="set-fullbulk">
+                <label class="form-check-label" for="set-fullbulk" data-bs-toggle="tooltip" title="Régime maximum : quand tu ne fais rien (ou si tu l'actives), HAL tourne à plein régime en tâche de fond — ronde accélérée, fourmi sur son code, audio précognitif, contenus bulk. Elle utilise toutes tes clés. Désactive-le pour économiser le quota.">Mode FULL BULK (IA à plein régime)</label>
               </div>
               <hr>
               <label class="form-label small fw-semibold" data-bs-toggle="tooltip" title="Le cerveau central travaille en fond : tick toutes les N secondes (audio précognitif, contenus bulk, résumé passé/présent/futur) et passe maître toutes les M secondes (diagnostic, journal, propositions de prompts). Baisse le tick à 5 s pour plus de précognition — consomme plus de quota.">Cerveau central</label>
@@ -617,6 +650,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="/static/vendor/chart.umd.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';document.head.appendChild(s);"></script>
 <script src="/static/vendor/three.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js';document.head.appendChild(s);"></script>
+<script src="/static/vendor/typed.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/typed.js@2.1.0/dist/typed.umd.js';document.head.appendChild(s);"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3-delaunay@6"></script>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
 <script src="/static/app.js"></script>
