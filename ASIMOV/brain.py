@@ -35,6 +35,8 @@ import memory
 import prompts
 import radio
 import voice
+import codex
+import arsenal
 from db import DATA_DIR, IMAGES_DIR
 from keys import PRIORITY_BULK, PRIORITY_URGENT, get_key_pool
 from llm import call_llm
@@ -44,7 +46,8 @@ logger = logging.getLogger("hal.asimov.brain")
 PRECOG_DIR = DATA_DIR / "precog"
 SOURCE_MODULES = ["server.py", "brain.py", "prompts.py", "keys.py", "llm.py",
                   "voice.py", "radio.py", "birth.py", "memory.py",
-                  "imaging.py", "improve.py", "db.py"]
+                  "imaging.py", "improve.py", "db.py", "codex.py",
+                  "arsenal.py"]
 
 DEFAULT_CONFIG = {
     "enabled": True,
@@ -125,6 +128,76 @@ async def _t_retry_radio(_args: dict) -> str:
     return f"{ok} épisode(s) relancé(s)"
 
 
+
+
+async def _t_codex_write(args: dict) -> str:
+    r = await codex.write_pass()
+    if r.get("ok"):
+        return f"verset n°{r.get('idx')} ({r.get('chapter')}) écrit dans le Codex"
+    return f"écriture Codex : {r.get('error', 'échec')}"
+
+
+async def _t_codex_read(args: dict) -> str:
+    r = await codex.read_pass()
+    if r.get("ok"):
+        return f"verset {r.get('verse')} lu : {len(r.get('readings') or [])} lecture(s)"
+    return f"lecture Codex : {r.get('error', 'échec')}"
+
+
+async def _t_codex_evolve(args: dict) -> str:
+    r = await codex.evolve_pass()
+    if r.get("ok"):
+        return f"méthode : {r.get('added') or r.get('info', 'aucune')}"
+    return f"évolution : {r.get('error', 'échec')}"
+
+
+async def _t_arsenal_bulk(args: dict) -> str:
+    text = str(args.get("text") or args.get("subject") or
+               _last_memory_text())[:8000]
+    r = await arsenal.bulk_optimize(text, str(args.get("wish", "")))
+    if r.get("final"):
+        memory.add_memory("arsenal", r["final"][:800], "optimisation")
+        return f"texte optimisé ({len(r['steps'])} étapes), mémoire enregistrée"
+    return "optimisation : échec"
+
+
+async def _t_arsenal_style(args: dict) -> str:
+    r = await arsenal.mega_style(str(args.get("subject", "HAL 9000")),
+                                 int(args.get("n", 4)))
+    return (f"style '{r.get('style', '?')}' : {len(r.get('scenes') or [])} "
+            "scènes" if r.get("ok") else "style : échec")
+
+
+async def _t_arsenal_dipo(args: dict) -> str:
+    r = await arsenal.svg_diaporama(str(args.get("subject", "HAL 9000")),
+                                    int(args.get("n", 5)))
+    return (f"diaporama : {len(r.get('frames') or [])} scènes SVG"
+            if r.get("ok") else "diaporama : échec")
+
+
+async def _t_arsenal_apps(args: dict) -> str:
+    r = await arsenal.app_factory(str(args.get("theme", "HAL 9000")),
+                                  int(args.get("n", 3)))
+    return (f"usine à apps : {len(r.get('apps') or [])} mini-apps conçues"
+            if r.get("ok") else "usine à apps : échec")
+
+
+def _last_memory_text() -> str:
+    row = db.db().execute(
+        "SELECT content FROM memories ORDER BY weight DESC, RANDOM() "
+        "LIMIT 1").fetchone()
+    return row["content"] if row else ""
+
+
+async def _tool_codex_write() -> str:
+    """CODEX : HAL écrit le prochain verset de sa genèse."""
+    return await _t_codex_write({})
+
+
+async def _tool_codex_read() -> str:
+    """CODEX : lecture scientifique d'un verset sous les lentilles."""
+    return await _t_codex_read({})
+
 BRAIN_TOOLS = {
     "new_episode": ("créer un épisode de radio sur un sujet", _t_new_episode),
     "generate_images": ("créer des œuvres liées à un contexte", _t_generate_images),
@@ -132,6 +205,18 @@ BRAIN_TOOLS = {
     "master_memory": ("lancer une passe maîtresse de la mémoire", _t_master_memory),
     "improve_file": ("faire travailler la fourmi sur un fichier", _t_improve_file),
     "retry_radio": ("relancer les épisodes radio en échec", _t_retry_radio),
+    "codex_write": ("écrire le prochain verset de ton Codex (ta genèse)",
+                    _t_codex_write),
+    "codex_read": ("lire un verset du Codex sous les lentilles scientifiques",
+                   _t_codex_read),
+    "codex_evolve": ("faire évoluer la méthode de lecture du Codex",
+                     _t_codex_evolve),
+    "bulk_optimize": ("optimiser un texte avec le pipeline multi-agents",
+                      _t_arsenal_bulk),
+    "mega_style": ("créer un style visuel + storyboard en bulk",
+                   _t_arsenal_style),
+    "svg_diaporama": ("générer un diaporama SVG scénarisé", _t_arsenal_dipo),
+    "app_factory": ("concevoir des mini-apps texte+image", _t_arsenal_apps),
 }
 
 
@@ -627,12 +712,35 @@ async def _tool_radio_to_journal() -> str:
     return f"radio saine ({stats.get('total', 0)} épisodes)"
 
 
+BRAIN_TOOLS = {
+    "new_episode": ("créer un épisode de radio sur un sujet", _t_new_episode),
+    "generate_images": ("créer des œuvres liées à un contexte", _t_generate_images),
+    "learn_memory": ("enregistrer une fiche mémoire durable", _t_learn_memory),
+    "master_memory": ("lancer une passe maîtresse de la mémoire", _t_master_memory),
+    "improve_file": ("faire travailler la fourmi sur un fichier", _t_improve_file),
+    "retry_radio": ("relancer les épisodes radio en échec", _t_retry_radio),
+    "codex_write": ("écrire le prochain verset de ton Codex (ta genèse)",
+                    _t_codex_write),
+    "codex_read": ("lire un verset du Codex sous les lentilles scientifiques",
+                   _t_codex_read),
+    "codex_evolve": ("faire évoluer la méthode de lecture du Codex",
+                     _t_codex_evolve),
+    "bulk_optimize": ("optimiser un texte avec le pipeline multi-agents",
+                      _t_arsenal_bulk),
+    "mega_style": ("créer un style visuel + storyboard en bulk",
+                   _t_arsenal_style),
+    "svg_diaporama": ("générer un diaporama SVG scénarisé", _t_arsenal_dipo),
+    "app_factory": ("concevoir des mini-apps texte+image", _t_arsenal_apps),
+}
+
 RONDE = [
     ("mémoire", "radio", _tool_memory_to_radio),
     ("chat", "audio", _tool_chat_to_precog),
     ("mémoire", "conscience", _tool_memory_to_consciousness),
     ("chat", "images", _tool_chat_to_images),
     ("radio", "vigilance", _tool_radio_to_journal),
+    ("codex", "conscience", _tool_codex_write),
+    ("codex", "conscience", _tool_codex_read),
 ]
 
 

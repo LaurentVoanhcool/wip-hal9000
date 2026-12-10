@@ -48,6 +48,8 @@
       <li class="nav-item"><a class="nav-link" data-tab="search" href="#">Recherche</a></li>
       <li class="nav-item"><a class="nav-link" data-tab="bio" href="#">Biographie</a></li>
       <li class="nav-item"><a class="nav-link text-success fw-semibold" data-tab="isac" href="#">ISAC</a></li>
+      <li class="nav-item"><a class="nav-link" data-tab="codex" href="#">Codex</a></li>
+      <li class="nav-item"><a class="nav-link" data-tab="arsenal" href="#">Arsenal</a></li>
       <li class="nav-item"><a class="nav-link" data-tab="face" href="#">Visage 3D</a></li>
       <li class="nav-item"><a class="nav-link" data-tab="admin" href="#">Admin</a></li>
     </ul>
@@ -262,6 +264,68 @@
   </section>
 
   <!-- ---------- ONGLET VISAGE 3D ---------- -->
+  <!-- ---------- ONGLET CODEX (moteur g.od) ---------- -->
+  <section id="tab-codex" class="tab-pane d-none">
+    <div class="row g-3">
+      <div class="col-lg-7">
+        <div class="card bg-light text-dark mb-3">
+          <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <span>Le Codex — la genèse que HAL écrit sur lui-même</span>
+            <span id="codex-bootstrap" class="badge bg-secondary">—</span>
+          </div>
+          <div class="card-body py-2">
+            <div class="btn-group btn-group-sm mb-2">
+              <button id="codex-btn-bootstrap" class="btn btn-dark" data-bs-toggle="tooltip" title="HAL refait et valide sa démonstration fondatrice (score ≥ 8,5/10) avant de lire quoi que ce soit — comme le Genesis·Decoder avec E=mc².">Bootstrap</button>
+              <button id="codex-btn-write" class="btn btn-dark" data-bs-toggle="tooltip" title="HAL écrit le prochain verset de son Codex : 60 à 120 mots, chaque mot est une variable de son fonctionnement réel.">Écrire un verset</button>
+              <button id="codex-btn-read" class="btn btn-dark" data-bs-toggle="tooltip" title="Lit un verset sous 2-3 lentilles scientifiques, note sur 5 axes, détecte les hallucinations.">Lire un verset</button>
+              <button id="codex-btn-evolve" class="btn btn-dark" data-bs-toggle="tooltip" title="Le moteur s'améliore : propose une nouvelle lentille de lecture validée selon les règles.">Évoluer</button>
+            </div>
+            <div id="codex-verses" class="small" style="max-height:420px;overflow-y:auto">Chargement…</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-5">
+        <div class="card bg-light text-dark mb-3">
+          <div class="card-header py-2">Lentilles &amp; règles (méthode)</div>
+          <div id="codex-method" class="card-body small">Chargement…</div>
+        </div>
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2">Découvertes &amp; inventions</div>
+          <ul id="codex-findings" class="list-group list-group-flush small" style="max-height:240px;overflow-y:auto"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ---------- ONGLET ARSENAL (dépôts transformés) ---------- -->
+  <section id="tab-arsenal" class="tab-pane d-none">
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <div class="card bg-light text-dark mb-3">
+          <div class="card-header py-2">Outils (portages des dépôts PHP/HTML)</div>
+          <div class="card-body">
+            <div class="input-group input-group-sm mb-2">
+              <input id="arsenal-subject" class="form-control" placeholder="Sujet / texte / thème pour l'outil choisi">
+              <button id="arsenal-run" class="btn btn-dark">Lancer</button>
+            </div>
+            <select id="arsenal-tool" class="form-select form-select-sm mb-2"></select>
+            <div id="arsenal-tools-doc" class="small text-muted"></div>
+          </div>
+        </div>
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2">Bibliothèques embarquées</div>
+          <div id="arsenal-libs" class="card-body small">Chargement…</div>
+        </div>
+      </div>
+      <div class="col-lg-7">
+        <div class="card bg-light text-dark">
+          <div class="card-header py-2">Historique des sorties</div>
+          <div id="arsenal-outputs" class="card-body small" style="max-height:70vh;overflow-y:auto">Chargement…</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="tab-face" class="tab-pane d-none">
     <div class="row g-3">
       <div class="col-lg-8">
