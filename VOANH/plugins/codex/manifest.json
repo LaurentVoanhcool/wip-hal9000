@@ -1,0 +1,8 @@
+{
+  "id": "codex",
+  "nom": "Codex",
+  "emoji": "📖",
+  "version": "1.0",
+  "route": "/api/codex",
+  "description": "Un verset du jour : courte parole de sagesse machine, écrite d'après ta mémoire, archivée dans le tiroir codex."
+}

@@ -1,0 +1,8 @@
+{
+  "id": "forge",
+  "nom": "Forge",
+  "emoji": "⚒️",
+  "version": "1.0",
+  "route": "/api/forge",
+  "description": "Colle l'URL d'un projet GitHub : la Forge lit son README, imagine un plugin VOANH adapté et le crée (inactif, à tester)."
+}

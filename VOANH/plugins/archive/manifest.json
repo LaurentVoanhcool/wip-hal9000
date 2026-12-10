@@ -1,0 +1,8 @@
+{
+  "id": "archive",
+  "nom": "Archive",
+  "emoji": "🗄️",
+  "version": "1.0",
+  "route": "/api/archive",
+  "description": "Recherche globale sans accents dans tous les souvenirs ET tout l'historique de conversation."
+}

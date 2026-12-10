@@ -1,0 +1,8 @@
+{
+  "id": "sources",
+  "nom": "Sources",
+  "emoji": "🔭",
+  "version": "1.0",
+  "route": "/api/sources",
+  "description": "Wikipédia FR, Hacker News, arXiv et prix du bitcoin, interrogés en parallèle pour une question donnée."
+}

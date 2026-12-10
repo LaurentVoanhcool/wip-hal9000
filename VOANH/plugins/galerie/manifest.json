@@ -1,0 +1,8 @@
+{
+  "id": "galerie",
+  "nom": "Galerie",
+  "emoji": "🖼️",
+  "version": "1.0",
+  "route": "/api/galerie",
+  "description": "Images générées par Agnes (modèle agnes-image-2.5-flash), stockées localement, archivées dans la mémoire."
+}

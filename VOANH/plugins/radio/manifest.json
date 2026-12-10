@@ -1,0 +1,8 @@
+{
+  "id": "radio",
+  "nom": "Radio",
+  "emoji": "📻",
+  "version": "1.0",
+  "route": "/api/radio/dernier",
+  "description": "Émetteur radio : HAL et un invité dialoguent sur un sujet, chaque réplique est générée en voix. Les épisodes restent en mémoire."
+}

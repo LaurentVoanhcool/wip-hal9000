@@ -1,0 +1,8 @@
+{
+  "id": "coach",
+  "nom": "Coach",
+  "emoji": "🎯",
+  "version": "1.0",
+  "route": "/api/coach",
+  "description": "Plan d'action du jour construit à partir de ta mémoire, archivé dans le tiroir coach."
+}

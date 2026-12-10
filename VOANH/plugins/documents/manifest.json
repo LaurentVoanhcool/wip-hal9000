@@ -1,0 +1,8 @@
+{
+  "id": "documents",
+  "nom": "Documents",
+  "emoji": "📄",
+  "version": "1.0",
+  "route": "/api/documents",
+  "description": "Dépose un fichier (txt, md, pdf) : il est lu, résumé par l'IA et archivé dans la mémoire. PDF possible si pypdf est installé."
+}
