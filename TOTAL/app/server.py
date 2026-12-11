@@ -242,6 +242,18 @@ def _db() -> sqlite3.Connection:
         tiroir TEXT NOT NULL DEFAULT 'general',
         contenu TEXT NOT NULL,
         horodatage TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    con.execute("""CREATE TABLE IF NOT EXISTS conversations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        titre TEXT NOT NULL DEFAULT 'Nouvelle conversation',
+        horodatage TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    con.execute("""CREATE TABLE IF NOT EXISTS messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conv_id INTEGER NOT NULL,
+        role TEXT NOT NULL,
+        contenu TEXT NOT NULL,
+        image TEXT NOT NULL DEFAULT '',
+        outils TEXT NOT NULL DEFAULT '',
+        horodatage TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     con.execute("""CREATE TABLE IF NOT EXISTS audioteque (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         texte TEXT NOT NULL,
@@ -717,6 +729,15 @@ class ToolCtx:
     def memoire_add(self, contenu, tiroir="outils"):
         memoire_add(contenu, tiroir)
 
+    def memoire_recentes(self, n=8):
+        return memoire_recentes(n)
+
+    async def tts(self, texte, voix=None):
+        return await tts(texte, voix or VOICE_F)
+
+    def conscience_texte(self, max_chars=1500):
+        return conscience_texte(max_chars)
+
     def base(self) -> Path:
         return BASE
 
@@ -1077,6 +1098,8 @@ class ChatIn(BaseModel):
     persona: str = "noyau"
     chain: str = "direct"
     history: list[dict] = []
+    conv_id: int = 0
+    image: str = ""
 
 
 class TtsIn(BaseModel):
@@ -1235,9 +1258,121 @@ async def setup_generate() -> dict:
             "model": model}
 
 
+async def vision_decrire(datauri: str, question: str = "") -> str:
+    key = await POOL.next()
+    if not key:
+        raise RuntimeError("aucune cle disponible")
+    if not datauri.startswith("data:image/"):
+        raise RuntimeError("image invalide : data URI attendu")
+    q = question.strip() or ("Decris cette image en francais, de fiable "
+                             "maniere, en mentionnant tout texte visible.")
+    async with httpx.AsyncClient(timeout=60) as cli:
+        r = await cli.post(
+            f"{AGNES_BASE}/chat/completions",
+            headers={"Authorization": f"Bearer {key}"},
+            json={"model": MODELS[0], "max_tokens": 500, "messages": [{
+                "role": "user", "content": [
+                    {"type": "text", "text": q},
+                    {"type": "image_url", "image_url": {"url": datauri}}]}]})
+    if r.status_code != 200:
+        POOL.penalize(key, r.status_code)
+        raise RuntimeError(f"vision {r.status_code}")
+    return r.json()["choices"][0]["message"]["content"]
+
+
+def _conv_ouvrir(cid: int, titre: str = "") -> int:
+    con = _db()
+    with con:
+        if cid:
+            row = con.execute("SELECT id FROM conversations WHERE id=?",
+                              (cid,)).fetchone()
+            if not row:
+                cid = 0
+        if not cid:
+            cur = con.execute(
+                "INSERT INTO conversations (titre) VALUES (?)",
+                (titre.strip()[:80] or "Nouvelle conversation",))
+            cid = int(cur.lastrowid)
+    con.close()
+    return cid
+
+
+def _msg_sauver(cid: int, role: str, contenu: str,
+                image: str = "", outils: str = "") -> None:
+    con = _db()
+    with con:
+        con.execute(
+            "INSERT INTO messages (conv_id, role, contenu, image, outils) "
+            "VALUES (?,?,?,?,?)",
+            (cid, role, contenu[:60000], (image or "")[:400000],
+             (outils or "")[:8000]))
+    con.close()
+
+
+class ConvTitreIn(BaseModel):
+    titre: str = ""
+
+
+@app.get("/api/convs")
+async def convs_list() -> dict:
+    con = _db()
+    rows = con.execute(
+        "SELECT c.id, c.titre, c.horodatage, "
+        "(SELECT COUNT(*) FROM messages WHERE conv_id=c.id) AS n "
+        "FROM conversations c ORDER BY c.id DESC LIMIT 200").fetchall()
+    con.close()
+    return {"convs": [{"id": r[0], "titre": r[1], "horodatage": r[2],
+                       "messages": r[3]} for r in rows]}
+
+
+@app.post("/api/convs")
+async def convs_create(body: ConvTitreIn) -> dict:
+    cid = _conv_ouvrir(0, body.titre)
+    return {"ok": True, "conv_id": cid}
+
+
+@app.get("/api/convs/{cid}")
+async def convs_get(cid: int) -> dict:
+    con = _db()
+    row = con.execute(
+        "SELECT id, titre, horodatage FROM conversations WHERE id=?",
+        (cid,)).fetchone()
+    if not row:
+        con.close()
+        raise HTTPException(404, "conversation inconnue")
+    msgs = con.execute(
+        "SELECT role, contenu, image, outils, horodatage FROM messages "
+        "WHERE conv_id=? ORDER BY id", (cid,)).fetchall()
+    con.close()
+    return {"id": row[0], "titre": row[1], "horodatage": row[2],
+            "messages": [{"role": m[0], "contenu": m[1], "image": m[2],
+                          "outils": m[3], "horodatage": m[4]}
+                         for m in msgs]}
+
+
+@app.delete("/api/convs/{cid}")
+async def convs_delete(cid: int) -> dict:
+    con = _db()
+    with con:
+        con.execute("DELETE FROM messages WHERE conv_id=?", (cid,))
+        con.execute("DELETE FROM conversations WHERE id=?", (cid,))
+    con.close()
+    return {"ok": True}
+
+
 @app.post("/api/chat")
 async def chat(body: ChatIn) -> dict:
     pers = persona_by_name(body.persona)
+    message = body.message
+    image_note = ""
+    if body.image:
+        try:
+            desc = await vision_decrire(body.image)
+            message = (message + "\n[l utilisateur a envoye une image. "
+                       "Description fiable : " + desc[:1200] + "]").strip()
+            image_note = desc[:400]
+        except Exception as exc:
+            image_note = f"vision indisponible : {type(exc).__name__}"
     systeme = pers.get("systeme", "")
     ps = profil_systeme()
     if ps:
@@ -1264,7 +1399,7 @@ async def chat(body: ChatIn) -> dict:
         systeme += "\n\n" + ct
     fn = CHAINS.get(body.chain, chaine_direct)
     try:
-        rep, steps = await fn(systeme, body.message, body.history)
+        rep, steps = await fn(systeme, message, body.history)
     except RuntimeError as exc:
         raise HTTPException(502, str(exc))
     outils_utilises: list[dict] = []
@@ -1284,7 +1419,7 @@ async def chat(body: ChatIn) -> dict:
              "resultat": json.dumps(res, ensure_ascii=False)[:600]})
         steps.append(f"outil {pid}/{route} appele dans le chat")
         memoire_add(f"[{pers['nom']}] a utilise l outil {pid}/{route} "
-                    f"pour : {body.message[:200]}", tiroir="chat")
+                    f"pour : {message[:200]}", tiroir="chat")
         try:
             rep, _m2 = await llm([
                 {"role": "system",
@@ -1294,17 +1429,23 @@ async def chat(body: ChatIn) -> dict:
                  + "\nReponds maintenant a l utilisateur en francais, "
                    "naturellement, en exploitant ce resultat reel. "
                    "Plus aucun OUTIL: dans ta reponse."},
-                {"role": "user", "content": body.message}])
+                {"role": "user", "content": message}])
         except RuntimeError:
             break
-    memoire_add(f"[{pers['nom']}] {body.message[:300]} -> {rep[:600]}",
+    memoire_add(f"[{pers['nom']}] {message[:300]} -> {rep[:600]}",
                 tiroir="chat")
     cfg = config_get()
+    cid = _conv_ouvrir(body.conv_id, message[:60])
+    _msg_sauver(cid, "user", message, body.image)
+    _msg_sauver(cid, "assistant", rep, "",
+                json.dumps(outils_utilises, ensure_ascii=False)
+                if outils_utilises else "")
     return {"reply": rep, "steps": steps, "outils": outils_utilises,
             "audio": None,
             "voix": pers.get("voix", cfg.get("voix_defaut", VOICE_F)),
             "audio_auto": bool(cfg.get("audio_auto", True)),
-            "persona": pers["nom"], "rpm_reel": POOL.rpm_reel()}
+            "persona": pers["nom"], "rpm_reel": POOL.rpm_reel(),
+            "conv_id": cid, "image_note": image_note}
 
 
 @app.post("/api/tts")
@@ -1474,6 +1615,7 @@ async def tools_list() -> dict:
         out[pid] = {"nom": man.get("nom", pid),
                     "emoji": man.get("emoji", "🧩"),
                     "description": man.get("description", ""),
+                    "params": man.get("params", []),
                     "charge": pid in _loaded,
                     "actif": pid in cfg.get("outils_actifs", {}),
                     "route": man.get("route", "run"),
@@ -1517,13 +1659,10 @@ async def tools_call(pid: str, route: str, corps: dict = None) -> JSONResponse:
     return JSONResponse(res)
 
 
-@app.post("/api/tools/create")
-async def tools_create(body: ToolCreateIn) -> dict:
-    prof = profil_get()
+async def _generer_outil(nom: str, but: str, contexte: str = "") -> dict:
     prompt = (TOOLS_CREATE_PROMPT
-              + f"\n\n{conscience_texte(1500)}\n\nNom voulu : {body.nom}\n"
-              f"But : {body.but}\nProfil utilisateur : "
-              f"{json.dumps(prof, ensure_ascii=False)[:600]}")
+              + f"\n\n{conscience_texte(1500)}\n\nNom voulu : {nom}\n"
+              f"But : {but}\n{contexte}")
     raw, _model = await llm([{"role": "user", "content": prompt}],
                             temperature=0.4, max_tokens=4000)
     jm = re.search(r"```json\s*(\{.*?\})\s*```", raw, re.S)
@@ -1535,14 +1674,14 @@ async def tools_create(body: ToolCreateIn) -> dict:
     except Exception as exc:
         raise HTTPException(500, f"manifest invalide : {exc}")
     pid = re.sub(r"[^a-z0-9_]", "_",
-                 str(man.get("id", body.nom)).lower())[:24]
+                 str(man.get("id", nom)).lower())[:24]
     if not pid or (TOOLS_DIR / pid).exists():
         pid = f"{pid or 'outil'}_{uuid.uuid4().hex[:4]}"
     d = TOOLS_DIR / pid
     d.mkdir(parents=True, exist_ok=True)
-    jsave(d / "tool.json", {"id": pid, "nom": man.get("nom", body.nom),
+    jsave(d / "tool.json", {"id": pid, "nom": man.get("nom", nom),
                             "emoji": man.get("emoji", "🧩"),
-                            "description": man.get("description", body.but),
+                            "description": man.get("description", but),
                             "version": "1.0",
                             "route": man.get("route", "run")})
     code = pm.group(1)
@@ -1590,6 +1729,15 @@ async def tools_create(body: ToolCreateIn) -> dict:
     except Exception as exc:
         fumee["auto_test"] = f"plante : {type(exc).__name__}: {exc}"
     return fumee
+
+
+@app.post("/api/tools/create")
+async def tools_create(body: ToolCreateIn) -> dict:
+    prof = profil_get()
+    return await _generer_outil(
+        body.nom, body.but,
+        "Profil utilisateur : "
+        + json.dumps(prof, ensure_ascii=False)[:600])
 
 
 # --- editeur de code ---------------------------------------------------------
@@ -1940,6 +2088,76 @@ async def arsenal_search(body: ArsenalSearchIn) -> dict:
     if not but:
         raise HTTPException(400, "donne un but ou un sujet a chercher")
     return await _arsenal_chercher(but)
+
+
+class ForgeIn(BaseModel):
+    id: str
+    but: str = ""
+
+
+@app.get("/api/arsenal/browse")
+async def arsenal_browse(id: str = "") -> dict:
+    if not id.strip():
+        raise HTTPException(400, "donne l id du depot")
+    base = (BASE / "arsenal" / id.strip()).resolve()
+    root = (BASE / "arsenal").resolve()
+    if not str(base).startswith(str(root)) or not base.exists():
+        raise HTTPException(404, "depot introuvable : clone-le d abord")
+    fichiers: list[dict] = []
+    for p in sorted(base.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = str(p.relative_to(base)).replace("\\", "/")
+        if ".git/" in rel or "__pycache__" in rel or "node_modules/" in rel:
+            continue
+        try:
+            fichiers.append({"chemin": rel, "taille": p.stat().st_size})
+        except OSError:
+            pass
+        if len(fichiers) >= 400:
+            break
+    readme = ""
+    for cand in ("README.md", "readme.md", "README.rst", "README.txt"):
+        p = base / cand
+        if p.exists():
+            try:
+                readme = tload(p)[:6000]
+            except Exception:
+                readme = ""
+            break
+    return {"id": base.name, "racine": str(base),
+            "fichiers": fichiers, "readme": readme}
+
+
+@app.post("/api/arsenal/forge")
+async def arsenal_forge(body: ForgeIn) -> dict:
+    dep = BASE / "arsenal" / body.id
+    if not dep.exists():
+        raise HTTPException(404, "depot non clone : clique Cloner d abord")
+    readme = ""
+    for cand in ("README.md", "readme.md", "README.rst", "README.txt"):
+        p = dep / cand
+        if p.exists():
+            try:
+                readme = tload(p)[:3000]
+            except Exception:
+                readme = ""
+            break
+    if not readme:
+        readme = "(pas de README : inspire-toi des fichiers du depot)"
+    but = body.but.strip() or (
+        "Transforme le depot GitHub " + body.id + " en un outil utilisable "
+        "dans le chat : expose une route qui rend son contenu VRAIMENT "
+        "utile pour l utilisateur, a partir de ce que decrit son README.")
+    contexte = ("Depot local arsenal/" + body.id
+                + " — extrait du README :\n" + readme[:2500])
+    fumee = await _generer_outil("forge_" + re.sub(r"[^a-z0-9]", "_",
+                                                   body.id.lower())[:16],
+                                 but, contexte)
+    fumee["source"] = body.id
+    memoire_add(f"Arsenal forge : outil {fumee.get('id')} forge depuis "
+                f"{body.id}", tiroir="arsenal")
+    return fumee
 
 
 LEGERES = ("edge-tts", "awesome-ai-agents")

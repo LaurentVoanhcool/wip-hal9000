@@ -5,726 +5,1385 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TOTAL — IA personnelle</title>
 <style>
-:root{--bg:#0b0f0c;--pan:#101812;--pan2:#15221a;--acc:#3ddc84;--txt:#d9efe2;--mut:#7fa88f;--rouge:#e05555;--bord:#1e3326}
-*{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--txt);font:15px/1.55 "Segoe UI",system-ui,sans-serif;min-height:100vh}
-button{background:var(--pan2);color:var(--txt);border:1px solid var(--bord);border-radius:8px;padding:8px 14px;cursor:pointer;font-size:14px}
-button:hover{border-color:var(--acc)}
-button.acc{background:var(--acc);color:#06130b;font-weight:600;border-color:var(--acc)}
-button.mini{padding:3px 10px;font-size:12px;border-radius:6px}
-button:disabled{opacity:.45;cursor:default}
-input,select,textarea{background:#0d140f;color:var(--txt);border:1px solid var(--bord);border-radius:8px;padding:9px 11px;font:inherit;width:100%}
-textarea{resize:vertical;min-height:70px}
-#app{max-width:980px;margin:0 auto;padding:14px}
-header{display:flex;align-items:center;gap:10px;padding:10px 4px;flex-wrap:wrap}
-header h1{font-size:19px;color:var(--acc);letter-spacing:2px}
-#clestamp{margin-left:auto;color:var(--mut);font-size:13px}
-nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--bord);padding-bottom:8px;margin-bottom:14px}
-nav button{border:none;background:none;color:var(--mut);padding:6px 12px;border-radius:8px 8px 0 0}
-nav button.on{color:var(--acc);background:var(--pan2)}
-.page{display:none}.page.on{display:block}
-.carte{background:var(--pan);border:1px solid var(--bord);border-radius:12px;padding:14px;margin-bottom:12px}
-.carte h3{color:var(--acc);font-size:15px;margin-bottom:8px}
-.mut{color:var(--mut);font-size:13px}
-.ligne{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
-label.champ{display:block;margin:10px 0 4px;color:var(--mut);font-size:13px}
-.bulle{max-width:82%;padding:9px 13px;border-radius:12px;margin:6px 0;white-space:pre-wrap;word-wrap:break-word}
-.bulle.moi{background:#1c2f22;margin-left:auto}
-.bulle.elle{background:var(--pan2);border:1px solid var(--bord)}
-#chatlog{display:flex;flex-direction:column;min-height:260px;max-height:52vh;overflow-y:auto;padding:4px}
-.steps{font-size:11.5px;color:var(--mut);margin-top:3px}
-.err{color:var(--rouge);font-size:13px;white-space:pre-wrap}
-.ok{color:var(--acc)}
-audio{width:100%;margin-top:6px;height:36px}
-.tool{border:1px solid var(--bord);border-radius:10px;padding:11px;margin-bottom:9px;background:var(--pan2)}
-.tool .titre{display:flex;gap:8px;align-items:center}
-.tool .badge{font-size:11px;padding:2px 8px;border-radius:10px;background:#20361f;color:var(--acc)}
-.tool .badge.off{background:#2a1a1a;color:var(--rouge)}
-.precmd textarea{font-family:Consolas,monospace;font-size:13px;min-height:320px}
-.barre{background:#0d1710;border-radius:6px;height:16px;overflow:hidden;flex:1;min-width:120px}
-.barre>i{display:block;height:100%;background:var(--acc)}
-.stat{display:flex;gap:10px;align-items:center;margin:5px 0;font-size:13px}
-.stat span:first-child{width:140px;color:var(--mut)}
-.noeud-t{fill:#3ddc84;font-weight:bold}
-.noeud-m{fill:#8fd7ab}
-.lien{stroke:#1e3326;stroke-width:1.5}
-.son{border-bottom:1px solid var(--bord);padding:9px 0}
-.depot{display:flex;gap:10px;align-items:flex-start;border-bottom:1px solid var(--bord);padding:9px 0}
-.depot .noms{flex:1}
-#toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:var(--pan2);border:1px solid var(--acc);color:var(--txt);padding:9px 16px;border-radius:10px;display:none;max-width:80vw;font-size:13px;z-index:9}
-.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+:root{
+  --bg:#0b0f0c; --bg2:#101711; --pan:#131c15; --pan2:#182219;
+  --bord:#233127; --txt:#d8e6dc; --txt2:#8fa695; --acc:#3ddc84;
+  --acc2:#2aa864; --rouge:#ff6b6b; --jaune:#ffd166; --bleu:#6bc5ff;
+  --r:14px; --sidebar:230px;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{background:var(--bg); color:var(--txt);
+  font:15px/1.55 "Segoe UI",system-ui,sans-serif; overflow:hidden}
+::selection{background:var(--acc2); color:#fff}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:#2b3a2f;border-radius:8px}
+::-webkit-scrollbar-track{background:transparent}
+button{font:inherit; cursor:pointer; border:none; border-radius:9px;
+  background:var(--pan2); color:var(--txt); padding:8px 14px;
+  transition:filter .15s, transform .1s}
+button:hover{filter:brightness(1.2)}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.45; cursor:not-allowed}
+input,textarea,select{font:inherit; color:var(--txt); background:var(--bg2);
+  border:1px solid var(--bord); border-radius:9px; padding:9px 12px;
+  outline:none; width:100%}
+input:focus,textarea:focus,select:focus{border-color:var(--acc2)}
+a{color:var(--acc)}
+img{max-width:100%; border-radius:10px}
+
+#app{display:flex; height:100vh}
+#sidebar{width:var(--sidebar); min-width:var(--sidebar); background:var(--bg2);
+  border-right:1px solid var(--bord); display:flex; flex-direction:column;
+  padding:14px 10px; gap:4px}
+#logo{display:flex; align-items:center; gap:10px; padding:6px 8px 14px}
+#logo .oeil{width:38px; height:38px; flex:none}
+#logo b{font-size:17px; letter-spacing:2px; color:var(--acc)}
+#logo small{display:block; color:var(--txt2); font-size:11px}
+.nav{display:flex; align-items:center; gap:10px; padding:9px 12px;
+  border-radius:10px; color:var(--txt2); background:none; text-align:left;
+  font-size:14px}
+.nav .ic{width:20px; text-align:center; font-size:16px}
+.nav:hover{background:var(--pan); color:var(--txt)}
+.nav.on{background:var(--pan2); color:var(--acc); font-weight:600}
+#side-foot{margin-top:auto; padding:10px 8px; border-top:1px solid var(--bord);
+  font-size:12px; color:var(--txt2)}
+#keys-dot{display:inline-block; width:9px; height:9px; border-radius:50%;
+  background:var(--acc); margin-right:6px; box-shadow:0 0 8px var(--acc)}
+#keys-dot.zero{background:var(--rouge); box-shadow:0 0 8px var(--rouge)}
+#main{flex:1; display:flex; flex-direction:column; min-width:0}
+#vue{flex:1; overflow-y:auto; padding:20px}
+.vue{display:none; max-width:980px; margin:0 auto}
+.vue.on{display:block}
+.carte{background:var(--pan); border:1px solid var(--bord); border-radius:var(--r);
+  padding:18px; margin-bottom:16px}
+.carte h2{font-size:15px; margin-bottom:10px; color:var(--acc)}
+.carte h3{font-size:13px; margin:12px 0 6px; color:var(--txt2)}
+.muted{color:var(--txt2); font-size:13px}
+.ligne{display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+.ligne>*{flex:none}
+.pill{font-size:11px; padding:2px 9px; border-radius:20px;
+  background:var(--pan2); border:1px solid var(--bord); color:var(--txt2)}
+.pill.ok{color:var(--acc); border-color:var(--acc2)}
+.pill.ko{color:var(--rouge); border-color:#5c2b2b}
+.btn-acc{background:var(--acc2); color:#eafff2; font-weight:600}
+.btn-small{padding:5px 10px; font-size:12.5px}
+
+#chat-wrap{display:flex; height:100%; padding:0}
+#convs{width:220px; min-width:220px; border-right:1px solid var(--bord);
+  display:flex; flex-direction:column; background:var(--bg2)}
+#convs .tete{padding:12px; border-bottom:1px solid var(--bord)}
+#convs-list{flex:1; overflow-y:auto; padding:6px}
+.conv{padding:9px 11px; border-radius:9px; cursor:pointer; font-size:13px;
+  color:var(--txt2); display:flex; justify-content:space-between; gap:6px}
+.conv:hover{background:var(--pan)}
+.conv.on{background:var(--pan2); color:var(--txt)}
+.conv .sup{opacity:0; color:var(--rouge)}
+.conv:hover .sup{opacity:1}
+#chat-col{flex:1; display:flex; flex-direction:column; min-width:0}
+#fil{flex:1; overflow-y:auto; padding:22px; display:flex;
+  flex-direction:column; gap:16px}
+.bulle{max-width:86%; padding:12px 16px; border-radius:var(--r);
+  position:relative; animation:pop .18s ease}
+@keyframes pop{from{opacity:0; transform:translateY(6px)}
+  to{opacity:1; transform:none}}
+.bulle.user{align-self:flex-end; background:#1c2f3a; border:1px solid #274252}
+.bulle.ia{align-self:flex-start; background:var(--pan);
+  border:1px solid var(--bord)}
+.bulle .meta{font-size:11px; color:var(--txt2); margin-bottom:6px;
+  display:flex; gap:8px; align-items:center}
+.bulle .meta .btn-tts{padding:1px 7px; font-size:11px; background:none;
+  border:1px solid var(--bord); border-radius:6px; color:var(--txt2)}
+.bulle .meta .btn-tts:hover{color:var(--acc)}
+.bulle .img-envoyee{max-width:260px; border-radius:10px; margin-top:8px;
+  display:block}
+.bulle p{margin:6px 0}
+.bulle code{background:#0d1410; border:1px solid var(--bord);
+  padding:1px 6px; border-radius:6px; font:12.5px Consolas,monospace}
+.bloc-code{background:#0d1410; border:1px solid var(--bord);
+  border-radius:10px; margin:8px 0; overflow:hidden}
+.bloc-code .barre{display:flex; justify-content:space-between;
+  padding:5px 10px; background:#111a14; font-size:11px; color:var(--txt2)}
+.bloc-code .barre button{padding:1px 8px; font-size:11px; background:none;
+  color:var(--txt2)}
+.bloc-code pre{padding:12px; overflow-x:auto;
+  font:12.5px/1.5 Consolas,monospace; color:#cde8d5}
+.bulle ul,.bulle ol{margin:6px 0 6px 22px}
+.panneau-outil{margin-top:10px; border:1px solid var(--bord);
+  border-radius:10px; background:#0e1510}
+.panneau-outil>summary{padding:8px 12px; cursor:pointer; font-size:12.5px;
+  color:var(--bleu); list-style:none}
+.panneau-outil .corps{padding:4px 12px 12px; font-size:13px;
+  overflow-x:auto}
+.panneau-outil img{max-width:340px}
+.panneau-outil audio{width:100%; margin:6px 0}
+.rep-radio{border-left:3px solid var(--acc2); padding:6px 10px; margin:8px 0}
+.rep-radio b{font-size:12px; color:var(--acc)}
+#etat-ia{display:none; align-self:flex-start; padding:10px 16px;
+  color:var(--txt2); font-size:13px}
+#zone-saisie{border-top:1px solid var(--bord); padding:14px 20px;
+  background:var(--bg2)}
+#apercu-img{display:none; margin-bottom:8px}
+#apercu-img img{max-height:90px; vertical-align:middle; border-radius:8px}
+#apercu-img button{margin-left:8px; font-size:12px; padding:3px 9px;
+  background:#3a1d1d; color:#ffb3b3}
+#saisie-ligne{display:flex; gap:10px; align-items:flex-end}
+#message{flex:1; resize:none; max-height:150px; min-height:44px}
+#btn-envoyer{background:var(--acc2); color:#eafff2; font-weight:600;
+  padding:11px 20px}
+#sous-saisie{display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;
+  align-items:center}
+#sous-saisie select{width:auto}
+#image-fichier{display:none}
+.note-vision{font-size:12px; color:var(--bleu); margin-top:6px;
+  border-left:2px solid var(--bleu); padding-left:8px}
+
+.outil-carte{background:var(--pan); border:1px solid var(--bord);
+  border-radius:var(--r); padding:16px 18px; margin-bottom:14px}
+.outil-carte .titre{display:flex; align-items:center; gap:10px;
+  margin-bottom:6px}
+.outil-carte .titre b{font-size:15px}
+.outil-carte .titre .spacer{flex:1}
+.outil-corps{margin-top:10px; display:none}
+.outil-corps.on{display:block}
+.outil-corps label{display:block; font-size:12.5px; color:var(--txt2);
+  margin:10px 0 4px}
+.resultat{margin-top:12px; border-top:1px dashed var(--bord); padding-top:10px;
+  font-size:13px; overflow-x:auto}
+.resultat audio{width:100%; margin:4px 0}
+.resultat img{max-width:360px; display:block; margin:6px 0}
+
+.depot{display:flex; gap:12px; align-items:flex-start; padding:12px 0;
+  border-bottom:1px solid var(--bord)}
+.depot:last-child{border:none}
+.depot .info{flex:1}
+.depot .info b{color:var(--acc)}
+#browser pre{background:#0d1410; padding:12px; border-radius:10px;
+  overflow-x:auto; font-size:12.5px; max-height:420px; overflow-y:auto;
+  white-space:pre-wrap}
+#fichiers-liste{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0}
+#fichiers-liste span{background:var(--pan2); border:1px solid var(--bord);
+  border-radius:7px; padding:3px 9px; font-size:12px; cursor:pointer}
+#fichiers-liste span:hover{border-color:var(--acc2)}
+
+#code-zone{display:grid; grid-template-columns:230px 1fr; gap:14px}
+#code-liste{background:var(--pan); border:1px solid var(--bord);
+  border-radius:var(--r); padding:10px; height:fit-content}
+#code-liste div{padding:7px 10px; border-radius:8px; cursor:pointer;
+  font-size:13px; color:var(--txt2)}
+#code-liste div:hover{background:var(--pan2); color:var(--txt)}
+#code-liste div.on{background:var(--pan2); color:var(--acc)}
+#editeur textarea{min-height:380px; font:12.5px/1.5 Consolas,monospace;
+  white-space:pre; overflow-x:auto}
+.version-ligne{display:flex; gap:10px; align-items:center; padding:6px 0;
+  border-bottom:1px dashed var(--bord); font-size:12.5px}
+
+#memoire-grille{display:grid; grid-template-columns:1fr 1fr; gap:16px}
+#toile{display:flex; flex-wrap:wrap; gap:8px}
+.noeud{background:var(--pan2); border:1px solid var(--bord);
+  border-radius:20px; padding:4px 12px; font-size:12.5px}
+.noeud.gros{border-color:var(--acc2); color:var(--acc); font-weight:600}
+.mem-ligne{padding:8px 0; border-bottom:1px dashed var(--bord); font-size:13px}
+.mem-ligne small{color:var(--txt2)}
+.cfg-ligne{display:flex; align-items:center; gap:12px; padding:7px 0;
+  border-bottom:1px dashed var(--bord)}
+.cfg-ligne label{flex:1; font-size:13.5px}
+.cfg-ligne input[type=number]{width:110px}
+.cfg-ligne select{width:180px}
+#modal-fond{display:none; position:fixed; inset:0; background:rgba(0,0,0,.65);
+  z-index:50; align-items:center; justify-content:center}
+#modal-fond.on{display:flex}
+#modal{background:var(--pan); border:1px solid var(--bord);
+  border-radius:16px; padding:24px; width:min(560px, 92vw);
+  max-height:88vh; overflow-y:auto}
+#modal h2{color:var(--acc); margin-bottom:12px; font-size:17px}
+#toast{position:fixed; bottom:20px; right:20px; z-index:60; display:flex;
+  flex-direction:column; gap:8px}
+.toast{background:var(--pan2); border:1px solid var(--acc2); color:var(--txt);
+  padding:11px 16px; border-radius:10px; font-size:13.5px; max-width:380px;
+  animation:pop .2s ease}
+.toast.err{border-color:var(--rouge)}
+audio{height:36px}
+@media (max-width:820px){
+  #sidebar{width:64px; min-width:64px; padding:10px 6px}
+  #logo .txt, .nav .txt, #side-foot .det{display:none}
+  .nav{justify-content:center}
+  #convs{display:none}
+  #memoire-grille, #code-zone{grid-template-columns:1fr}
+  #vue{padding:12px}
+}
 </style>
 </head>
 <body>
 <div id="app">
-<header>
-  <h1>TOTAL</h1>
-  <span id="clestamp" class="mut"></span>
-</header>
+  <nav id="sidebar">
+    <div id="logo">
+      <svg class="oeil" viewBox="0 0 40 40">
+        <ellipse cx="20" cy="20" rx="18" ry="12" fill="none"
+          stroke="#3ddc84" stroke-width="2"/>
+        <circle id="pupille" cx="20" cy="20" r="5.5" fill="#3ddc84"/>
+        <circle cx="20" cy="20" r="2" fill="#0b0f0c"/>
+      </svg>
+      <div class="txt"><b>TOTAL</b><small>IA personnelle</small></div>
+    </div>
+    <button class="nav on" data-vue="chat"><span class="ic">&#128172;</span><span
+      class="txt">Chat</span></button>
+    <button class="nav" data-vue="outils"><span class="ic">&#129520;</span><span
+      class="txt">Outils</span></button>
+    <button class="nav" data-vue="arsenal"><span class="ic">&#128033;</span><span
+      class="txt">Arsenal GitHub</span></button>
+    <button class="nav" data-vue="code"><span class="ic">&#129516;</span><span
+      class="txt">Code</span></button>
+    <button class="nav" data-vue="amelio"><span class="ic">&#128260;</span><span
+      class="txt">Auto-Amelioration</span></button>
+    <button class="nav" data-vue="memoire"><span class="ic">&#129504;</span><span
+      class="txt">Memoire</span></button>
+    <button class="nav" data-vue="audio"><span class="ic">&#128266;</span><span
+      class="txt">Audiotheque</span></button>
+    <button class="nav" data-vue="admin"><span class="ic">&#9881;</span><span
+      class="txt">Admin</span></button>
+    <div id="side-foot">
+      <div><span id="keys-dot"></span><span id="keys-txt">... cles</span></div>
+      <div class="det" id="rpm-txt" style="margin-top:4px"></div>
+    </div>
+  </nav>
+  <div id="main">
+    <div id="vue">
 
-<div id="wizard" class="page on">
-  <div class="carte">
-    <h3>Premiere rencontre</h3>
-    <p class="mut">Reponds a ces questions : je construis mon IA dediee avec. Rien n est envoye hors de ta machine, sauf vers Agnes AI.</p>
-    <label class="champ">Comment l IA doit vous appeler ?</label>
-    <input id="w_appel">
-    <label class="champ">Qui etes-vous ?</label>
-    <input id="w_qui">
-    <label class="champ">Que faites-vous ?</label>
-    <input id="w_activite">
-    <label class="champ">Vos passions</label>
-    <input id="w_passions">
-    <label class="champ">Vos besoins pour monetiser</label>
-    <textarea id="w_monetiser"></textarea>
-    <label class="champ">Vos besoins pour ameliorer l humanite</label>
-    <textarea id="w_humanite"></textarea>
-    <label class="champ">Cles API Agnes AI (une par ligne)</label>
-    <textarea id="w_cles" placeholder="sk-...&#10;sk-..."></textarea>
-    <div class="ligne">
-      <button id="b_clestest">Tester les cles</button>
-      <button id="b_setup" class="acc">Creer mon IA</button>
+      <!-- CHAT -->
+      <div class="vue on" id="vue-chat" style="max-width:none">
+        <div id="chat-wrap">
+          <div id="convs">
+            <div class="tete"><button class="btn-acc" id="btn-nouvelle"
+              style="width:100%">+ Nouvelle conversation</button></div>
+            <div id="convs-list"></div>
+          </div>
+          <div id="chat-col">
+            <div id="fil"></div>
+            <div id="etat-ia"><span id="etat-txt">reflexion</span>...
+              <span id="chrono"></span></div>
+            <div id="zone-saisie">
+              <div id="apercu-img"><img id="apercu-img-src" alt="apercu">
+                <button id="btn-retirer-img">retirer</button></div>
+              <div id="saisie-ligne">
+                <textarea id="message" rows="1"
+                  placeholder="Ecris a ton IA... (colle ou depose une image)"></textarea>
+                <button id="btn-envoyer">Envoyer</button>
+              </div>
+              <div id="sous-saisie">
+                <button class="btn-small" id="btn-img">Image</button>
+                <input type="file" id="image-fichier" accept="image/*">
+                <select id="sel-persona"></select>
+                <select id="sel-chain">
+                  <option value="direct">direct</option>
+                  <option value="cot">raisonnement (CoT)</option>
+                  <option value="tot">arbre d'idees (ToT)</option>
+                  <option value="reflexion">reflexion</option>
+                  <option value="debate">debat</option>
+                  <option value="socratic">socratique</option>
+                  <option value="plan">plan d'action</option>
+                  <option value="agent">agent autonome</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- OUTILS -->
+      <div class="vue" id="vue-outils">
+        <div class="carte">
+          <h2>Outils</h2>
+          <p class="muted">Chaque outil est un vrai programme avec un
+            formulaire. L'IA les utilise aussi toute seule dans le chat.</p>
+        </div>
+        <div id="outils-liste"></div>
+        <div class="carte">
+          <h2>Creer un outil avec l'IA</h2>
+          <div class="ligne" style="align-items:stretch">
+            <input id="creer-nom" placeholder="Nom de l'outil"
+              style="flex:1; min-width:180px">
+            <input id="creer-but" placeholder="Ce qu'il doit faire..."
+              style="flex:2; min-width:260px">
+            <button class="btn-acc" id="btn-creer">Creer</button>
+          </div>
+          <div class="resultat" id="creer-res"></div>
+        </div>
+      </div>
+
+      <!-- ARSENAL -->
+      <div class="vue" id="vue-arsenal">
+        <div class="carte">
+          <h2>Arsenal GitHub</h2>
+          <p class="muted">Clone un depot, explore-le, puis demande a l'IA de
+            le <b>forger</b> en outil utilisable dans le chat.</p>
+          <div class="ligne" style="margin-top:10px">
+            <input id="ars-url"
+              placeholder="https://github.com/... (depot libre)"
+              style="flex:1; min-width:220px">
+            <button id="btn-ars-url">Cloner cette URL</button>
+          </div>
+        </div>
+        <div class="carte"><h2>Depots fiables</h2><div
+          id="arsenal-liste"></div></div>
+        <div class="carte" id="browser" style="display:none">
+          <h2 id="browser-titre"></h2>
+          <div id="fichiers-liste"></div>
+          <h3>README</h3>
+          <pre id="browser-readme"></pre>
+          <div class="ligne" style="margin-top:12px">
+            <input id="forge-but"
+              placeholder="But du forge (vide = l'IA decide)"
+              style="flex:1; min-width:220px">
+            <button class="btn-acc" id="btn-forge">Forger un outil</button>
+          </div>
+          <div class="resultat" id="forge-res"></div>
+        </div>
+        <div class="carte">
+          <h2>Chercher sur GitHub (IA)</h2>
+          <div class="ligne">
+            <input id="ars-but" placeholder="Ce que tu veux ameliorer..."
+              style="flex:1; min-width:220px">
+            <button id="btn-ars-chercher">Chercher</button>
+          </div>
+          <div class="resultat" id="ars-chercher-res"></div>
+        </div>
+      </div>
+
+      <!-- CODE -->
+      <div class="vue" id="vue-code">
+        <div id="code-zone">
+          <div id="code-liste"></div>
+          <div>
+            <div class="carte" id="editeur">
+              <div class="ligne"><h2 id="code-titre" style="flex:1">&mdash;</h2>
+                <button class="btn-small" id="btn-save">Enregistrer</button>
+                <button class="btn-small" id="btn-rollback">Restaurer</button>
+              </div>
+              <textarea id="code-contenu" spellcheck="false"></textarea>
+              <div class="resultat" id="code-res"></div>
+            </div>
+            <div class="carte">
+              <h2>Ameliorer avec l'IA</h2>
+              <div class="ligne">
+                <input id="improve-consigne"
+                  placeholder="Consigne (vide = amelioration generale)"
+                  style="flex:1; min-width:200px">
+                <button class="btn-acc" id="btn-improve">Ameliorer</button>
+              </div>
+              <div id="versions-liste" style="margin-top:10px"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AUTO-AMELIORATION -->
+      <div class="vue" id="vue-amelio">
+        <div class="carte">
+          <h2>Cerveau central : auto-amelioration en boucles</h2>
+          <p class="muted">Je relis mon propre code, je produis une version
+            meilleure, je la valide, puis je repars de cette version pour la
+            boucle suivante. Chaque tour est journallise.</p>
+          <div class="ligne" style="margin-top:10px">
+            <select id="si-chemin" style="flex:1; min-width:200px"></select>
+            <input id="si-but" placeholder="But (vide = amelioration generale)"
+              style="flex:1; min-width:200px">
+            <select id="si-boucles" style="width:90px">
+              <option>1</option><option>2</option><option selected>3</option>
+              <option>4</option><option>5</option>
+            </select>
+            <button class="btn-acc" id="btn-si">Lancer les boucles</button>
+          </div>
+          <div class="resultat" id="si-res"></div>
+        </div>
+        <div class="carte">
+          <h2>Passe maitre</h2>
+          <p class="muted">Toutes les quelques minutes, je fais le point sur
+            moi-meme et j'agis. Tu peux aussi le declencher a la main.</p>
+          <div class="ligne" style="margin-top:10px">
+            <button class="btn-acc" id="btn-maitre">Lancer un passe maitre</button>
+          </div>
+          <div class="resultat" id="maitre-res"></div>
+        </div>
+        <div class="carte">
+          <h2>Ma conscience de code</h2>
+          <pre id="conscience-pre" style="background:#0d1410; padding:12px;
+            border-radius:10px; font-size:12.5px; max-height:340px;
+            overflow:auto; white-space:pre-wrap"></pre>
+        </div>
+        <div class="carte">
+          <h2>Journal des boucles</h2>
+          <div id="si-hist"></div>
+        </div>
+      </div>
+
+      <!-- MEMOIRE -->
+      <div class="vue" id="vue-memoire">
+        <div id="memoire-grille">
+          <div class="carte">
+            <h2>Toile de ma memoire</h2>
+            <div id="toile"></div>
+            <div id="mem-stats" class="muted" style="margin-top:10px"></div>
+          </div>
+          <div class="carte">
+            <h2>Entrees recentes</h2>
+            <div class="ligne" style="margin-bottom:8px">
+              <input id="mem-q" placeholder="Chercher..."
+                style="flex:1; min-width:140px">
+              <button class="btn-small" id="btn-mem-q">OK</button>
+            </div>
+            <div id="mem-liste" style="max-height:420px; overflow-y:auto"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AUDIOTHEQUE -->
+      <div class="vue" id="vue-audio">
+        <div class="carte">
+          <h2>Audiotheque</h2>
+          <p class="muted">Tout ce qui a ete dicte : reponses, radio,
+            passe maitre. Clique pour ecouter.</p>
+        </div>
+        <div id="audio-liste"></div>
+      </div>
+
+      <!-- ADMIN -->
+      <div class="vue" id="vue-admin">
+        <div class="carte">
+          <h2>Profil</h2>
+          <div id="profil-form"></div>
+          <div class="ligne" style="margin-top:12px">
+            <button class="btn-acc" id="btn-profil">Enregistrer le profil</button>
+            <button id="btn-generate">Creer mon IA dediee</button>
+          </div>
+          <div class="resultat" id="profil-res"></div>
+        </div>
+        <div class="carte">
+          <h2>Cles API Agnes</h2>
+          <p class="muted">Tes cles restent sur ton PC (api_keys.txt). Une par
+            ligne, elles travaillent en parallele.</p>
+          <textarea id="cles-zone" rows="5"
+            placeholder="colle tes cles ici (une par ligne)"></textarea>
+          <div class="ligne" style="margin-top:10px">
+            <button class="btn-acc" id="btn-cles">Enregistrer les cles</button>
+            <button id="btn-test-cles">Tester les cles</button>
+          </div>
+          <div class="resultat" id="cles-res"></div>
+        </div>
+        <div class="carte">
+          <h2>Reglages</h2>
+          <div id="cfg-form"></div>
+          <div class="ligne" style="margin-top:12px">
+            <button class="btn-acc" id="btn-cfg">Enregistrer les reglages</button>
+          </div>
+          <div class="resultat" id="cfg-res"></div>
+        </div>
+        <div class="carte">
+          <h2>Sondes de capacites</h2>
+          <p class="muted">Teste ce qu'Agnes sait faire avec TES cles, et
+            mesure le debit reel.</p>
+          <div class="ligne" style="margin-top:10px">
+            <button class="btn-small" id="pb-rpm">Debit (RPM)</button>
+            <button class="btn-small" id="pb-vision">Vision</button>
+            <button class="btn-small" id="pb-img2img">Image vers Image</button>
+            <button class="btn-small" id="pb-video">Video</button>
+          </div>
+          <div class="resultat" id="pb-res"></div>
+        </div>
+        <div class="carte">
+          <h2>Etat du serveur</h2>
+          <pre id="etat-serveur" style="background:#0d1410; padding:12px;
+            border-radius:10px; font-size:12.5px; overflow:auto"></pre>
+        </div>
+      </div>
+
     </div>
-    <div id="w_res" class="mut"></div>
   </div>
 </div>
 
-<div id="principal" class="page" style="display:none">
-<nav id="onglets"></nav>
-<div id="p_chat" class="page">
-  <div class="carte">
-    <div class="ligne">
-      <select id="c_persona" style="max-width:230px"></select>
-      <select id="c_chain" style="max-width:170px"></select>
-    </div>
-    <div id="chatlog"></div>
-    <div class="ligne">
-      <textarea id="c_msg" rows="2" placeholder="Ecris... (Entree pour envoyer)"></textarea>
-      <button id="b_mic" title="dictée">🎤</button>
-      <button id="b_env" class="acc">Envoyer</button>
-    </div>
-    <div id="c_err" class="err"></div>
-  </div>
-</div>
-<div id="p_outils" class="page">
-  <div class="carte">
-    <h3>Outils</h3>
-    <p class="mut">Chaque outil fonctionne reellement : le bouton Tester envoie le payload de test officiel de l outil. Les outils crees passent le meme test automatiquement.</p>
-    <div id="o_liste"></div>
-    <h3 style="margin-top:16px">Creer un outil avec l IA</h3>
-    <label class="champ">Nom</label><input id="o_nom" placeholder="meteo">
-    <label class="champ">Ce qu il doit faire</label><textarea id="o_but" placeholder="donne la meteo d une ville via une API gratuite"></textarea>
-    <div class="ligne"><button id="b_ocreer" class="acc">Creer</button></div>
-    <div id="o_res" class="mut"></div>
-  </div>
-</div>
-<div id="p_code" class="page">
-  <div class="carte">
-    <h3>Code — mon corps, modifiable avec backup</h3>
-    <p class="mut">Chaque sauvegarde cree un backup. L IA peut reecrire un fichier : une VERSION est creee, tu l actives ou pas. Pour relancer apres un .py : ferme la fenetre noire puis relance lfi.bat.</p>
-    <div class="ligne">
-      <select id="k_fichier" style="flex:1"></select>
-      <button id="b_kload">Lire</button>
-    </div>
-    <div class="ligne"><input id="k_consigne" placeholder="consigne pour l IA (ex : ajoute des garde-fous sur les entrees)"></div>
-    <div class="ligne">
-      <button id="b_kameliore">✨ Ameliorer avec l IA</button>
-      <button id="b_ksave" class="acc">Enregistrer</button>
-      <button id="b_krollback">Restaurer backup</button>
-      <button id="b_kversions">Versions</button>
-    </div>
-    <div class="precmd"><textarea id="k_contenu"></textarea></div>
-    <div id="k_res" class="mut"></div>
-    <div id="k_versions"></div>
-  </div>
-</div>
-<div id="p_selfimp" class="page">
-  <div class="carte">
-    <h3>Auto-Amélioration — je m ameliore, boucle apres boucle</h3>
-    <p class="mut">Je relis un de mes fichiers, je propose une version meilleure, je la valide, je l archive comme VERSION, puis je repars DE cette version pour la boucle suivante. Chaque boucle est journallisee dans ma memoire. Rien n est active tout seul : tu decides d activer une version.</p>
-    <div class="ligne">
-      <select id="si_fichier" style="flex:1"></select>
-      <input id="si_boucles" type="number" min="1" max="5" value="3" style="max-width:90px" title="nombre de boucles">
-    </div>
-    <div class="ligne">
-      <input id="si_but" placeholder="but de l amelioration (ex : rends la memoire plus rapide et ajoute des garde-fous)" style="flex:1">
-      <button id="b_sirun" class="acc">Lancer</button>
-    </div>
-    <div id="si_res"></div>
-    <div class="ligne" style="margin-top:10px">
-      <button id="b_sihist">Historique des boucles</button>
-      <button id="b_simaitre">Passe maitre maintenant</button>
-    </div>
-    <div id="si_hist" class="mut" style="max-height:260px;overflow-y:auto"></div>
-  </div>
-</div>
-<div id="p_memoire" class="page">
-  <div class="carte">
-    <h3>Memoire</h3>
-    <div class="ligne">
-      <input id="m_q" placeholder="chercher dans la memoire..." style="flex:1">
-      <button id="b_mq">Chercher</button>
-    </div>
-    <div id="m_stats"></div>
-    <h3 style="margin-top:14px">Toile — mes souvenirs relies</h3>
-    <canvas id="m_toile" width="900" height="380" style="width:100%;background:#0d140f;border:1px solid var(--bord);border-radius:10px"></canvas>
-    <div id="m_liste" style="max-height:300px;overflow-y:auto;margin-top:10px"></div>
-  </div>
-</div>
-<div id="p_audio" class="page">
-  <div class="carte">
-    <h3>Audiotheque — tous les sons crees</h3>
-    <p class="mut">Chaque voix generee (chat, outils, radio) est archivee ici, sur ton PC.</p>
-    <div id="a_liste"></div>
-  </div>
-</div>
-<div id="p_arsenal" class="page">
-  <div class="carte">
-    <h3>Arsenal GitHub</h3>
-    <p class="mut">Depots fiables a cloner pour etendre ma puissance. Je clone aussi automatiquement les plus legers au demarrage. Cherche avec moi : je classe ce qui vaut le coup selon ma memoire et mon propre code.</p>
-    <div class="ligne">
-      <input id="ar_but" placeholder="ex : orchestrateur multi-agents, TTS local, templates de design..." style="flex:1">
-      <button id="b_archerch" class="acc">Chercher avec l IA</button>
-    </div>
-    <div id="ar_res" class="mut"></div>
-    <div id="ar_liste"></div>
-  </div>
-</div>
-<div id="p_admin" class="page">
-  <div class="carte">
-    <h3>Administration — tout est parametrable</h3>
-    <div id="ad_cfg"></div>
-    <div class="ligne"><button id="b_adsave" class="acc">Enregistrer les reglages</button></div>
-    <h3 style="margin-top:16px">Cles API Agnes</h3>
-    <div id="ad_cles" class="mut"></div>
-    <label class="champ">Ajouter / remplacer les cles (une par ligne, laisse vide pour ne rien changer)</label>
-    <textarea id="ad_clesnew"></textarea>
-    <div class="ligne">
-      <button id="b_adcles">Enregistrer les cles</button>
-      <button id="b_adtest">Tester toutes les cles</button>
-    </div>
-    <div id="ad_res" class="mut"></div>
-  </div>
-</div>
+<div id="modal-fond">
+  <div id="modal"></div>
 </div>
 <div id="toast"></div>
 <script>
 "use strict";
-const $ = id => document.getElementById(id);
-const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function api(chemin, corps, methode){
-  const opt = corps !== undefined
-    ? {method: methode || "POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(corps)}
-    : {};
-  const r = await fetch(chemin, opt);
-  const j = await r.json().catch(()=>({erreur:"reponse illisible"}));
-  if(!r.ok) throw new Error(j.detail || j.erreur || ("HTTP "+r.status));
+/* TOTAL - frontend. Contrat : api(chemin, corps) -> POST JSON. */
+
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const echap = s => String(s == null ? "" : s).replace(/[&<>"']/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(chemin, corps) {
+  const r = await fetch(chemin, {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(corps || {})});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || r.statusText || "erreur serveur");
   return j;
 }
-function toast(msg){
-  const t = $("toast"); t.textContent = msg; t.style.display = "block";
-  clearTimeout(t._tm); t._tm = setTimeout(()=>t.style.display="none", 4000);
+async function lire(chemin) {
+  const r = await fetch(chemin);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
 }
-let ETAT = null, HIST = [], PLYR_PRET = false;
+function toast(msg, err) {
+  const t = document.createElement("div");
+  t.className = "toast" + (err ? " err" : "");
+  t.textContent = msg;
+  $("#toast").appendChild(t);
+  setTimeout(() => t.remove(), 5000);
+}
+function occupe(btn, promesse, libelle) {
+  const anc = btn.textContent;
+  btn.disabled = true; btn.textContent = libelle || "...";
+  return promesse.finally(() => {btn.disabled = false;
+    btn.textContent = anc;});
+}
 
-(async function chargerPlyr(){
-  try{
-    const r = await fetch("/vendor/plyr/plyr.min.js", {method:"HEAD"});
-    if(r.ok){
-      await new Promise((res, rej)=>{
-        const s = document.createElement("script");
-        s.src = "/vendor/plyr/plyr.min.js"; s.onload = res; s.onerror = rej;
-        document.head.appendChild(s);
-      });
-      const css = document.createElement("link");
-      css.rel = "stylesheet"; css.href = "/vendor/plyr/plyr.css";
-      document.head.appendChild(css);
-      PLYR_PRET = true;
+/* ---------- navigation ---------- */
+let ETAT = {state: null, conv: 0, image: null, codeFichier: ""};
+
+$$(".nav").forEach(b => b.onclick = () => {
+  $$(".nav").forEach(x => x.classList.remove("on"));
+  b.classList.add("on");
+  $$(".vue").forEach(v => v.classList.remove("on"));
+  $("#vue-" + b.dataset.vue).classList.add("on");
+  $("#vue").scrollTop = 0;
+  const v = b.dataset.vue;
+  if (v === "outils") chargerOutils();
+  if (v === "arsenal") chargerArsenal();
+  if (v === "code") chargerCode();
+  if (v === "amelio") chargerAmelio();
+  if (v === "memoire") chargerMemoire();
+  if (v === "audio") chargerAudio();
+  if (v === "admin") chargerAdmin();
+});
+
+/* ---------- rendu markdown ---------- */
+function md(s) {
+  s = echap(s);
+  const blocs = [];
+  s = s.replace(/```(\w*)\n?([\s\S]*?)```/g, (m, lang, code) => {
+    blocs.push({lang: lang, code: code});
+    return "\u0000B" + (blocs.length - 1) + "\u0000";
+  });
+  s = s.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  s = s.replace(/(^|\s)\*([^*\n]+)\*(?=\s|$|[.,!?])/g, "$1<i>$2</i>");
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  s = s.replace(/^#{1,3} (.+)$/gm, "<b>$1</b>");
+  s = s.replace(/^\s*[-*] (.+)$/gm, "<li>$1</li>");
+  s = s.replace(/(<li>[\s\S]*?<\/li>)(?!\s*<li>)/g, "<ul>$1</ul>");
+  s = s.split(/\n{2,}/).map(p => /^<(ul|b|div)/.test(p.trim())
+    ? p : "<p>" + p.replace(/\n/g, "<br>") + "</p>").join("");
+  s = s.replace(/\u0000B(\d+)\u0000/g, (m, i) => blocHtml(blocs[+i]));
+  return s;
+}
+function blocHtml(b) {
+  if (!b) return "";
+  return '<div class="bloc-code"><div class="barre"><span>'
+    + echap(b.lang || "code") + '</span>'
+    + '<button onclick="copierCode(this)">copier</button></div>'
+    + "<pre>" + echap(b.code) + "</pre></div>";
+}
+window.copierCode = btn => {
+  const code = btn.closest(".bloc-code").querySelector("pre").textContent;
+  navigator.clipboard.writeText(code).then(() => toast("Code copie"));
+};
+function resultatRiche(res) {
+  if (res == null) return "";
+  if (typeof res === "string") return "<div>" + md(res) + "</div>";
+  let h = "";
+  const obj = (typeof res === "object") ? res : {valeur: res};
+  if (obj.erreur) h += '<p style="color:var(--rouge)">! '
+    + echap(obj.erreur) + "</p>";
+  const url = obj.url || obj.image || obj.fichier || "";
+  if (/\.(png|jpe?g|gif|webp)$/i.test(url))
+    h += '<img src="' + echap(url) + '" alt="image">';
+  const reps = obj.repliques || obj.emission;
+  if (Array.isArray(reps)) {
+    for (const r of reps) {
+      h += '<div class="rep-radio"><b>' + echap(r.qui || r.role || "?")
+        + "</b><br>" + echap(r.texte || "")
+        + (r.audio ? '<br><audio controls preload="none" src="'
+          + echap(r.audio) + '"></audio>' : "") + "</div>";
     }
-  }catch(e){ /* lectureur natif */ }
-})();
-
-function lecteur(url, auto){
-  const a = document.createElement("audio");
-  a.controls = true; a.src = url; a.preload = "auto";
-  if(PLYR_PRET && window.Plyr){ try{ new Plyr(a); }catch(e){} }
-  if(auto){ a.play().catch(()=>{}); }
-  return a;
-}
-
-const ONGLETS = [["chat","Chat"],["outils","Outils"],["code","Code"],["selfimp","Auto-Am\u00e9lioration"],["memoire","Memoire"],["audio","Audiotheque"],["arsenal","Arsenal GitHub"],["admin","Admin"]];
-function construireOnglets(){
-  const nav = $("onglets"); nav.innerHTML = "";
-  for(const [id, nom] of ONGLETS){
-    const b = document.createElement("button");
-    b.textContent = nom;
-    b.onclick = ()=>{
-      document.querySelectorAll("#principal > .page").forEach(p=>p.classList.remove("on"));
-      $("p_"+id).classList.add("on");
-      nav.querySelectorAll("button").forEach(x=>x.classList.remove("on"));
-      b.classList.add("on");
-      if(id==="memoire") rafraichirMemoire();
-      if(id==="audio") rafraichirAudio();
-      if(id==="arsenal") rafraichirArsenal();
-      if(id==="outils") rafraichirOutils();
-      if(id==="code") rafraichirCode();
-      if(id==="selfimp") rafraichirSelfimp();
-      if(id==="admin") rafraichirAdmin();
-    };
-    nav.appendChild(b);
   }
-  $("p_chat").classList.add("on");
-  nav.firstChild.classList.add("on");
-}
-
-async function boot(){
-  try{ ETAT = await api("/api/state"); }catch(e){ toast("serveur injoignable"); return; }
-  $("clestamp").textContent = ETAT.keys + " cle(s)";
-  if(!ETAT.setup_done){ $("wizard").style.display = "block"; $("principal").style.display = "none"; }
-  else ouvrirPrincipal();
-}
-
-function ouvrirPrincipal(){
-  $("wizard").style.display = "none";
-  $("principal").style.display = "block";
-  construireOnglets();
-  remplirSelects();
-  rafraichirOutils();
-}
-
-function remplirSelects(){
-  const sp = $("c_persona"); sp.innerHTML = "";
-  for(const [pid, p] of Object.entries(ETAT.personas || {})){
-    const o = document.createElement("option");
-    o.value = pid; o.textContent = (p.emoji||"") + " " + p.nom;
-    sp.appendChild(o);
+  const titre = obj.titre || obj.sujet || obj.question || obj.prompt;
+  if (titre) h += "<p><b>" + echap(titre) + "</b></p>";
+  if (Array.isArray(obj.resultats)) {
+    h += obj.resultats.slice(0, 12).map(r =>
+      "<div style='margin:6px 0'>- " + (typeof r === "string"
+        ? echap(r.slice(0, 300)) : echap(JSON.stringify(r).slice(0, 300)))
+      + "</div>").join("");
   }
-  const sc = $("c_chain"); sc.innerHTML = "";
-  const chaines = [["direct","Direct (rapide)"],["cot","Etape par etape"],["reflexion","Reflexion"],["tot","2 branches + juge"],["debate","Debat"],["socratic","Socratique"],["plan","Plan + execution"],["agent","Agent autonome"]];
-  const def = (ETAT.config && ETAT.config.reflect_defaut) || "direct";
-  for(const [v, n] of chaines){
-    const o = document.createElement("option");
-    o.value = v; o.textContent = n; if(v===def) o.selected = true;
-    sc.appendChild(o);
+  const j = JSON.stringify(obj, null, 2);
+  if (j && j !== "{}" && j !== "null") {
+    h += '<details><summary style="cursor:pointer; color:var(--txt2); '
+      + 'font-size:12px">details JSON</summary>'
+      + '<pre style="background:#0d1410; padding:10px; border-radius:8px; '
+      + 'font-size:12px; overflow:auto">'
+      + echap(j.slice(0, 4000)) + "</pre></details>";
   }
+  return h;
 }
 
-// ---------- wizard ----------
-$("b_clestest").onclick = async ()=>{
-  $("w_res").textContent = "test en cours...";
-  try{
-    await api("/api/setup", {profil: {}, cles: $("w_cles").value});
-    const r = await api("/api/keys/test", {});
-    $("w_res").innerHTML = r.vivantes + " / " + r.total + " cles vivantes";
-  }catch(e){ $("w_res").innerHTML = "<span class='err'>"+esc(e.message)+"</span>"; }
-};
-$("b_setup").onclick = async ()=>{
-  $("w_res").textContent = "creation en cours (persona dedie, outils)...";
-  const profil = {
-    appel: $("w_appel").value, qui: $("w_qui").value, activite: $("w_activite").value,
-    passions: $("w_passions").value, monetiser: $("w_monetiser").value, humanite: $("w_humanite").value
-  };
-  try{
-    await api("/api/setup", {profil, cles: $("w_cles").value});
-    try{ await api("/api/setup/generate", {}); }catch(e){ toast("persona dedie : "+e.message); }
-    ETAT = await api("/api/state");
-    ouvrirPrincipal();
-    toast("IA prete. Bienvenue " + (profil.appel || ""));
-  }catch(e){ $("w_res").innerHTML = "<span class='err'>"+esc(e.message)+"</span>"; }
-};
+/* ---------- chat : conversations ---------- */
+async function chargerConvs() {
+  try {
+    const j = await lire("/api/convs");
+    const el = $("#convs-list");
+    el.innerHTML = j.convs.length ? "" :
+      '<div class="muted" style="padding:10px">aucune conversation</div>';
+    for (const c of j.convs) {
+      const d = document.createElement("div");
+      d.className = "conv" + (c.id === ETAT.conv ? " on" : "");
+      d.innerHTML = "<span>" + echap(c.titre.slice(0, 26)) + "</span>"
+        + '<span class="sup" title="supprimer">x</span>';
+      d.querySelector(".sup").onclick = async e => {
+        e.stopPropagation();
+        await api("/api/convs/" + c.id, {}).catch(() => {});
+        if (ETAT.conv === c.id) {ETAT.conv = 0; $("#fil").innerHTML = "";}
+        chargerConvs();
+      };
+      d.onclick = () => ouvrirConv(c.id);
+      el.appendChild(d);
+    }
+  } catch (e) { /* serveur froid */ }
+}
+async function ouvrirConv(id) {
+  try {
+    const c = await lire("/api/convs/" + id);
+    ETAT.conv = id;
+    $("#fil").innerHTML = "";
+    for (const m of c.messages) {
+      let outils = [];
+      try {outils = m.outils ? JSON.parse(m.outils) : [];} catch (e) {}
+      if (m.role === "user") bulleUser(m.contenu, m.image);
+      else bulleIA(m.contenu, outils, "");
+    }
+    $("#fil").scrollTop = $("#fil").scrollHeight;
+    chargerConvs();
+  } catch (e) { toast("conversation illisible", true); }
+}
+$("#btn-nouvelle").onclick = () => {ETAT.conv = 0; $("#fil").innerHTML = "";
+  chargerConvs(); $("#message").focus();};
 
-// ---------- chat ----------
-function bulle(classe, txt, extra){
+/* ---------- chat : rendu ---------- */
+function bulleUser(txt, image) {
   const d = document.createElement("div");
-  d.className = "bulle " + classe;
-  d.textContent = txt;
-  if(extra) d.appendChild(extra);
-  $("chatlog").appendChild(d);
-  $("chatlog").scrollTop = $("chatlog").scrollHeight;
+  d.className = "bulle user";
+  d.innerHTML = '<div class="meta">toi</div><div class="txt-md"></div>'
+    + (image ? '<img class="img-envoyee" src="' + image + '">' : "");
+  d.querySelector(".txt-md").innerHTML = md(txt);
+  $("#fil").appendChild(d);
+  $("#fil").scrollTop = $("#fil").scrollHeight;
   return d;
 }
-async function parler(texte, voix, auto){
-  if(!ETAT.config || ETAT.config.tts_actif === false) return null;
-  try{
-    const r = await api("/api/tts", {texte: texte.slice(0, 900), voix: voix || undefined});
-    return lecteur(r.url, auto);
-  }catch(e){ return null; }
+function bulleIA(txt, outils, imageNote) {
+  const d = document.createElement("div");
+  d.className = "bulle ia";
+  let h = '<div class="meta">IA <button class="btn-tts" title="ecouter">'
+    + "ecouter</button></div>" + '<div class="txt-md"></div>';
+  if (imageNote) h += '<div class="note-vision">' + echap(imageNote) + "</div>";
+  for (const o of (outils || [])) {
+    let res = {};
+    try {res = JSON.parse(o.resultat);} catch (e) {}
+    h += '<details class="panneau-outil"><summary>outil '
+      + echap(o.outil) + " / " + echap(o.route)
+      + '</summary><div class="corps">' + resultatRiche(res)
+      + "</div></details>";
+  }
+  d.innerHTML = h;
+  d.querySelector(".txt-md").innerHTML = md(txt);
+  d.querySelector(".btn-tts").onclick = () =>
+    parler(txt, d.querySelector(".btn-tts"));
+  $("#fil").appendChild(d);
+  $("#fil").scrollTop = $("#fil").scrollHeight;
+  return d;
 }
-$("b_env").onclick = envoyer;
-$("c_msg").addEventListener("keydown", e=>{
-  if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); envoyer(); }
+async function parler(txt, btn) {
+  const anc = btn ? btn.textContent : "";
+  if (btn) {btn.disabled = true; btn.textContent = "...";}
+  try {
+    const j = await api("/api/tts", {texte: txt.slice(0, 1400)});
+    new Audio(j.url).play().catch(() => {});
+  } catch (e) { toast("voix indisponible : " + e.message, true); }
+  if (btn) {btn.disabled = false; btn.textContent = anc;}
+}
+
+/* ---------- chat : image ---------- */
+function setImage(dataurl) {
+  ETAT.image = dataurl;
+  $("#apercu-img").style.display = dataurl ? "block" : "none";
+  $("#apercu-img-src").src = dataurl || "";
+}
+$("#btn-img").onclick = () => $("#image-fichier").click();
+$("#image-fichier").onchange = e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => setImage(rd.result);
+  rd.readAsDataURL(f);
+};
+$("#btn-retirer-img").onclick = () => setImage(null);
+document.addEventListener("paste", e => {
+  if (!$("#vue-chat").classList.contains("on")) return;
+  for (const it of e.clipboardData.items) {
+    if (it.type.startsWith("image/")) {
+      const rd = new FileReader();
+      rd.onload = () => setImage(rd.result);
+      rd.readAsDataURL(it.getAsFile());
+    }
+  }
 });
-async function envoyer(){
-  const msg = $("c_msg").value.trim();
-  if(!msg) return;
-  $("c_err").textContent = "";
-  $("b_env").disabled = true;
-  bulle("moi", msg);
-  $("c_msg").value = "";
-  try{
-    const t0 = performance.now();
-    const r = await api("/api/chat", {
-      message: msg, persona: $("c_persona").value, chain: $("c_chain").value,
-      history: HIST.slice(-10)
-    });
-    const duree = ((performance.now()-t0)/1000).toFixed(1);
-    const etq = document.createElement("div");
-    etq.className = "steps";
-    let lbl = r.steps.join(" -> ") + " · " + duree + " s · RPM reel " + r.rpm_reel;
-    if(r.outils && r.outils.length){
-      lbl += " · outils : " + r.outils.map(o => o.outil + "/" + o.route).join(", ");
+["dragover", "drop"].forEach(ev => document.addEventListener(ev, e => {
+  if (!$("#vue-chat").classList.contains("on")) return;
+  e.preventDefault();
+  if (ev === "drop") {
+    const f = e.dataTransfer.files[0];
+    if (f && f.type.startsWith("image/")) {
+      const rd = new FileReader();
+      rd.onload = () => setImage(rd.result);
+      rd.readAsDataURL(f);
     }
-    etq.textContent = lbl;
-    const rep = bulle("elle", r.reply, etq);
-    HIST.push({role:"user", content: msg});
-    HIST.push({role:"assistant", content: r.reply});
-    const audio = await parler(r.reply, r.voix, r.audio_auto);
-    if(!r.audio_auto && audio) rep.appendChild(audio);
-  }catch(e){ $("c_err").textContent = "Erreur : " + e.message; }
-  $("b_env").disabled = false;
-}
-$("b_mic").onclick = ()=>{
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR){ toast("dictée non supportee par ce navigateur"); return; }
-  const rec = new SR(); rec.lang = "fr-FR";
-  rec.onresult = e => { $("c_msg").value = e.results[0][0].transcript; };
-  rec.onerror = () => toast("micro : erreur");
-  rec.start(); toast("je t ecoute...");
-};
-// ---------- outils ----------
-async function rafraichirOutils(){
-  const r = await api("/api/tools");
-  const cible = $("o_liste"); cible.innerHTML = "";
-  for(const [pid, o] of Object.entries(r.outils || {})){
-    const d = document.createElement("div");
-    d.className = "tool";
-    d.innerHTML = "<div class='titre'><b>" + esc(o.emoji||"") + " " + esc(o.nom) + "</b>"
-      + "<span class='badge" + (o.actif?"":" off") + "'>" + (o.actif?"actif":"inactif") + "</span></div>"
-      + "<div class='mut'>" + esc(o.description||"") + "</div>";
-    const lg = document.createElement("div"); lg.className = "ligne";
-    const bt = document.createElement("button"); bt.className = "mini";
-    bt.textContent = o.actif ? "desactiver" : "activer";
-    bt.onclick = async ()=>{
-      bt.disabled = true;
-      try{ await api("/api/tools/"+pid+"/toggle", {actif: !o.actif}); await rafraichirOutils(); }
-      catch(e){ toast(e.message); bt.disabled = false; }
-    };
-    lg.appendChild(bt);
-    if(o.actif){
-      const bt2 = document.createElement("button"); bt2.className = "mini";
-      bt2.textContent = "tester";
-      bt2.onclick = async ()=>{
-        bt2.disabled = true;
-        const res = document.createElement("div");
-        res.className = "mut"; res.textContent = "test en cours avec le payload officiel...";
-        d.appendChild(res);
-        try{
-          const corps = o.test && Object.keys(o.test).length ? o.test : {};
-          const rr = await api("/api/tools/"+pid+"/"+(o.route||"run"), corps);
-          res.innerHTML = "<span class='ok'>OK :</span> " + esc(JSON.stringify(rr).slice(0, 600));
-        }catch(e){ res.innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
-        bt2.disabled = false;
-      };
-      lg.appendChild(bt2);
-    }
-    d.appendChild(lg);
-    cible.appendChild(d);
   }
-}
-$("b_ocreer").onclick = async ()=>{
-  $("o_res").textContent = "creation par l IA (jusqu a une minute)...";
-  try{
-    const r = await api("/api/tools/create", {nom: $("o_nom").value, but: $("o_but").value});
-    $("o_res").innerHTML = "<span class='ok'>Outil " + esc(r.id) + " cree.</span> Test auto : "
-      + esc(r.auto_test||"") + (r.erreur ? " — " + esc(r.erreur) : "");
-    await rafraichirOutils();
-  }catch(e){ $("o_res").innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
-};
+}));
 
-// ---------- code ----------
-async function rafraichirCode(){
-  const r = await api("/api/code");
-  const sel = $("k_fichier"); sel.innerHTML = "";
-  for(const f of r.fichiers || []){
-    const o = document.createElement("option"); o.value = f; o.textContent = f;
-    sel.appendChild(o);
-  }
+/* ---------- chat : envoi ---------- */
+let chronoTimer = null;
+function chronoStart() {
+  const t0 = Date.now();
+  $("#etat-ia").style.display = "block";
+  $("#etat-txt").textContent = ETAT.image
+    ? "je regarde l'image et je reflechis" : "reflexion";
+  $("#chrono").textContent = "";
+  chronoTimer = setInterval(() => {
+    $("#chrono").textContent = Math.round((Date.now() - t0) / 1000) + " s";
+  }, 300);
 }
-$("b_kload").onclick = async ()=>{
-  try{
-    const r = await api("/api/code/read", {chemin: $("k_fichier").value});
-    $("k_contenu").value = r.contenu;
-    $("k_res").textContent = r.existe ? "" : "fichier inexistant (il sera cree a la sauvegarde)";
-  }catch(e){ $("k_res").textContent = e.message; }
-};
-$("b_ksave").onclick = async ()=>{
-  try{
-    const r = await api("/api/code/save", {chemin: $("k_fichier").value, contenu: $("k_contenu").value});
-    $("k_res").innerHTML = "<span class='ok'>Sauvegarde OK.</span> backup : " + esc(r.backup) + " — relance : " + esc(r.relance);
-  }catch(e){ $("k_res").textContent = e.message; }
-};
-$("b_krollback").onclick = async ()=>{
-  try{
-    await api("/api/code/rollback", {chemin: $("k_fichier").value});
-    $("b_kload").click();
-    $("k_res").innerHTML = "<span class='ok'>Restaure depuis le dernier backup.</span>";
-  }catch(e){ $("k_res").textContent = e.message; }
-};
-$("b_kameliore").onclick = async ()=>{
-  const b = $("b_kameliore"); b.disabled = true;
-  $("k_res").textContent = "l IA reecrit le fichier (version protegee, rien n est active tout seul)...";
-  try{
-    const r = await api("/api/code/improve", {chemin: $("k_fichier").value, consigne: $("k_consigne").value});
-    $("k_res").innerHTML = "<span class='ok'>Version " + esc(r.version) + " creee (" + esc(r.model) + ").</span> " + esc(r.note);
-    $("b_kversions").click();
-  }catch(e){ $("k_res").innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
-  b.disabled = false;
-};
-$("b_kversions").onclick = async ()=>{
-  try{
-    const r = await api("/api/code/versions", {chemin: $("k_fichier").value});
-    const cible = $("k_versions"); cible.innerHTML = "";
-    if(!(r.versions||[]).length){ cible.innerHTML = "<div class='mut'>aucune version pour ce fichier</div>"; return; }
-    for(const v of r.versions){
-      const lg = document.createElement("div"); lg.className = "ligne";
-      lg.innerHTML = "<span class='mut' style='flex:1'>" + esc(v.fichier) + " · " + esc(v.date) + " · " + v.lignes + " lignes</span>";
-      const b = document.createElement("button"); b.className = "mini"; b.textContent = "activer";
-      b.onclick = async ()=>{
-        try{
-          const rr = await api("/api/code/activate", {chemin: $("k_fichier").value, version: v.fichier});
-          toast("version activee — relance : " + rr.relance);
-        }catch(e){ toast(e.message); }
-      };
-      lg.appendChild(b);
-      cible.appendChild(lg);
+function chronoStop() {
+  clearInterval(chronoTimer);
+  $("#etat-ia").style.display = "none";
+}
+async function envoyer() {
+  const txt = $("#message").value.trim();
+  if (!txt && !ETAT.image) return;
+  const msg = txt || "Regarde cette image.";
+  $("#message").value = "";
+  $("#message").style.height = "auto";
+  bulleUser(txt, ETAT.image);
+  const image = ETAT.image;
+  setImage(null);
+  chronoStart();
+  try {
+    const hist = [];
+    const bulles = $$("#fil .bulle").slice(0, -1);
+    for (const b of bulles) {
+      if (hist.length >= 8) break;
+      if (b.querySelector(".panneau-outil")) continue;
+      hist.push({role: b.classList.contains("user") ? "user" : "assistant",
+        content: b.querySelector(".txt-md").textContent.slice(0, 600)});
     }
-  }catch(e){ $("k_versions").innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
-};
-
-// ---------- auto-amelioration ----------
-async function rafraichirSelfimp(){
-  const r = await api("/api/code");
-  const sel = $("si_fichier"); sel.innerHTML = "";
-  for(const f of (r.fichiers||[]).filter(f => f.endsWith(".py"))){
-    const o = document.createElement("option"); o.value = f; o.textContent = f;
-    sel.appendChild(o);
+    const j = await api("/api/chat", {message: msg, image: image || "",
+      conv_id: ETAT.conv, persona: $("#sel-persona").value || "noyau",
+      chain: $("#sel-chain").value, history: hist});
+    ETAT.conv = j.conv_id || ETAT.conv;
+    bulleIA(j.reply, j.outils, j.image_note);
+    if (j.audio_auto && ETAT.state && ETAT.state.config
+        && ETAT.state.config.tts_actif) {
+      const bs = $$("#fil .bulle.ia .btn-tts");
+      if (bs.length) parler(j.reply, bs[bs.length - 1]);
+    }
+    majPied(j.rpm_reel);
+    chargerConvs();
+  } catch (e) {
+    bulleIA("Erreur : " + e.message, [], "");
   }
+  chronoStop();
 }
-$("b_sirun").onclick = async ()=>{
-  const b = $("b_sirun"); b.disabled = true;
-  const n = Math.max(1, Math.min(5, parseInt($("si_boucles").value||"3",10)));
-  const res = $("si_res");
-  res.innerHTML = "<div class='mut'>boucle(s) en cours \u2014 je me relis, je m ameliore, je valide, j archive... (1 \u00e0 2 min par boucle)</div>";
-  try{
-    const r = await api("/api/selfimprove/run", {chemin: $("si_fichier").value, but: $("si_but").value, boucles: n});
-    let h = "";
-    for(const t of r.journal||[]){
-      if(t.erreur){
-        h += "<div class='ligne err'>boucle " + t.boucle + " : " + esc(t.erreur) + "</div>";
-      }else{
-        const lg = document.createElement("div"); lg.className = "ligne";
-        lg.innerHTML = "<span class='ok' style='flex:1'>boucle " + t.boucle + " \u2713 " + esc(t.version) + " \u00b7 " + t.lignes + " lignes \u00b7 " + esc(t.model||"") + "</span>";
-        const ba = document.createElement("button"); ba.className = "mini acc"; ba.textContent = "activer";
-        ba.onclick = async ()=>{
-          try{
-            const rr = await api("/api/code/activate", {chemin: $("si_fichier").value, version: t.version});
-            toast("version activee \u2014 relance : " + rr.relance);
-          }catch(e){ toast(e.message); }
-        };
-        lg.appendChild(ba);
-        h += lg.outerHTML;
+$("#btn-envoyer").onclick = envoyer;
+$("#message").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {e.preventDefault(); envoyer();}
+});
+$("#message").addEventListener("input", e => {
+  e.target.style.height = "auto";
+  e.target.style.height = Math.min(150, e.target.scrollHeight) + "px";
+});
+
+/* ---------- outils ---------- */
+async function chargerOutils() {
+  try {
+    const j = await lire("/api/tools");
+    const el = $("#outils-liste");
+    el.innerHTML = "";
+    for (const pid of Object.keys(j.outils)) {
+      const o = j.outils[pid];
+      const d = document.createElement("div");
+      d.className = "outil-carte";
+      let h = '<div class="titre"><b>' + echap(o.emoji) + " "
+        + echap(o.nom) + '</b><span class="pill '
+        + (o.actif ? "ok" : "ko") + '">' + (o.actif ? "actif" : "inactif")
+        + '</span><span class="pill">' + (o.charge ? "charge" : "non charge")
+        + '</span><span class="spacer"></span>'
+        + '<button class="btn-small" data-act="toggle">'
+        + (o.actif ? "desactiver" : "activer") + "</button>";
+      if (o.charge && o.actif)
+        h += '<button class="btn-small btn-acc" data-act="open">ouvrir</button>';
+      h += '</div><p class="muted">' + echap(o.description) + "</p>";
+      if (o.actif) {
+        h += '<div class="outil-corps" id="corps-' + echap(pid) + '">';
+        for (const p of (o.params || [])) {
+          const def = (o.test && o.test[p.nom] != null) ? o.test[p.nom] : "";
+          h += "<label>" + echap(p.label || p.nom) + "</label>"
+            + '<input data-param="' + echap(p.nom) + '" value="'
+            + echap(String(def)) + '">';
+        }
+        h += '<div class="ligne" style="margin-top:12px">'
+          + '<button class="btn-acc" data-act="run">Executer</button>'
+          + '<span class="muted" data-chrono></span></div>'
+          + '<div class="resultat"></div></div>';
       }
-    }
-    res.innerHTML = h || "<div class='mut'>aucun tour</div>";
-  }catch(e){ res.innerHTML = "<div class='err'>" + esc(e.message) + "</div>"; }
-  b.disabled = false;
-};
-$("b_sihist").onclick = async ()=>{
-  try{
-    const r = await api("/api/selfimprove/history");
-    $("si_hist").innerHTML = (r.historique||[]).length
-      ? r.historique.map(h => "<div>\u23f1 " + esc(h.horodatage) + " \u2014 " + esc(h.contenu) + "</div>").join("")
-      : "aucune boucle archivee pour l instant";
-  }catch(e){ $("si_hist").textContent = e.message; }
-};
-$("b_simaitre").onclick = async ()=>{
-  const b = $("b_simaitre"); b.disabled = true;
-  $("si_hist").textContent = "passe maitre en cours (reflexion de fond)...";
-  try{
-    const r = await api("/api/maitre/run", {});
-    $("si_hist").innerHTML = "<div class='ok'>reflexion archivee en memoire (tiroir maitre) :</div><div>" + esc(r.reflexion||"") + "</div>";
-  }catch(e){ $("si_hist").textContent = e.message; }
-  b.disabled = false;
-};
-
-// ---------- memoire ----------
-async function rafraichirMemoire(q){
-  let r;
-  try{ r = await api("/api/memoire" + (q ? "?q=" + encodeURIComponent(q) : "")); }
-  catch(e){ toast(e.message); return; }
-  const st = r.stats || {};
-  let html = "<h3 style='margin-top:10px'>Statistiques — " + (st.total||0) + " souvenirs</h3>";
-  const maxJ = Math.max(1, ...Object.values(st.jours||{}));
-  for(const [j, n] of Object.entries(st.jours||{})){
-    html += "<div class='stat'><span>" + esc(j) + "</span><div class='barre'><i style='width:" + Math.round(100*n/maxJ) + "%'></i></div><span>" + n + "</span></div>";
-  }
-  const maxT = Math.max(1, ...Object.values(st.tiroirs||{}));
-  for(const [t, n] of Object.entries(st.tiroirs||{})){
-    html += "<div class='stat'><span>tiroir : " + esc(t) + "</span><div class='barre'><i style='width:" + Math.round(100*n/maxT) + "%'></i></div><span>" + n + "</span></div>";
-  }
-  $("m_stats").innerHTML = html;
-  $("m_liste").innerHTML = (r.resultats||[]).map(x =>
-    "<div class='son'><span class='mut'>" + esc(x.horodatage) + " · " + esc(x.tiroir) + " · " + esc(x.temps) + "</span><div>" + esc(x.contenu.slice(0,300)) + "</div></div>"
-  ).join("") || "<div class='mut'>memoire vide</div>";
-  dessinerToile();
-}
-$("b_mq").onclick = ()=> rafraichirMemoire($("m_q").value.trim());
-async function dessinerToile(){
-  const cv = $("m_toile"), ctx = cv.getContext("2d");
-  ctx.clearRect(0, 0, cv.width, cv.height);
-  let t;
-  try{ t = await api("/api/memoire/toile"); }catch(e){ return; }
-  const pos = {}, N = (t.noeuds||[]).length;
-  if(!N){ ctx.fillStyle = "#7fa88f"; ctx.fillText("memoire vide : la toile se dessinera avec tes premiers souvenirs", 20, 30); return; }
-  (t.noeuds||[]).forEach((n, i)=>{
-    const ang = 2*Math.PI*i/N, ray = n.type==="tiroir" ? 80 : 160;
-    pos[n.id] = {x: cv.width/2 + ray*Math.cos(ang), y: cv.height/2 + ray*Math.sin(ang), n};
-  });
-  ctx.strokeStyle = "#1e3326";
-  for(const l of (t.liens||[])){
-    const a = pos[l.source], b = pos[l.cible];
-    if(!a || !b) continue;
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-  }
-  for(const p of Object.values(pos)){
-    const r = p.n.type === "tiroir" ? 14 : 5 + Math.min(9, p.n.poids);
-    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 7);
-    ctx.fillStyle = p.n.type === "tiroir" ? "#3ddc84" : "#8fd7ab";
-    ctx.fill();
-    ctx.fillStyle = "#d9efe2"; ctx.font = (p.n.type==="tiroir" ? "bold " : "") + "11px sans-serif";
-    ctx.fillText(p.n.nom.slice(0, 22), p.x + r + 3, p.y + 4);
-  }
-}
-
-// ---------- audiotheque ----------
-async function rafraichirAudio(){
-  let r;
-  try{ r = await api("/api/audioteque"); }catch(e){ toast(e.message); return; }
-  const cible = $("a_liste"); cible.innerHTML = "";
-  if(!(r.sons||[]).length){ cible.innerHTML = "<div class='mut'>aucun son encore : parle-moi dans le chat</div>"; return; }
-  for(const s of r.sons.slice(0, 100)){
-    const d = document.createElement("div"); d.className = "son";
-    d.innerHTML = "<span class='mut'>" + esc(s.horodatage) + " · " + esc(s.voix) + "</span><div>" + esc(s.texte.slice(0, 200)) + "</div>";
-    d.appendChild(lecteur(s.url, false));
-    cible.appendChild(d);
-  }
-}
-
-// ---------- arsenal ----------
-async function rafraichirArsenal(){
-  let r;
-  try{ r = await api("/api/arsenal"); }catch(e){ toast(e.message); return; }
-  const cible = $("ar_liste"); cible.innerHTML = "";
-  for(const d of r.depots || []){
-    const lg = document.createElement("div"); lg.className = "depot";
-    lg.innerHTML = "<div class='noms'><b>" + esc(d.nom) + "</b> <span class='mut'>" + (d.clone ? "clone le " + esc(d.clone) : "") + "</span><div class='mut'>" + esc(d.role||"") + " · " + esc(d.url) + "</div></div>";
-    const b = document.createElement("button"); b.className = "mini";
-    b.textContent = d.clone ? "recloner" : "cloner";
-    b.onclick = async ()=>{
-      b.disabled = true;
-      try{ await api("/api/arsenal/clone", {id: d.id}); toast(d.nom + " clone dans arsenal/"); rafraichirArsenal(); }
-      catch(e){ toast(e.message); b.disabled = false; }
-    };
-    lg.appendChild(b);
-    cible.appendChild(lg);
-  }
-}
-$("b_archerch").onclick = async ()=>{
-  const b = $("b_archerch"); b.disabled = true;
-  $("ar_res").textContent = "je cherche sur GitHub et je classe selon ma memoire...";
-  try{
-    const r = await api("/api/arsenal/search", {but: $("ar_but").value});
-    let html = r.resume ? "<div>" + esc(r.resume) + "</div>" : "";
-    for(const d of r.depots || []){
-      html += "<div class='depot'><div class='noms'><b>" + esc(d.nom) + "</b> ★" + d.etoiles
-        + "<div class='mut'>" + esc(d.description||"") + "</div></div></div>";
-    }
-    $("ar_res").innerHTML = html || "<span class='mut'>rien trouve</span>";
-    $("ar_res").querySelectorAll(".depot").forEach((el, i)=>{
-      const d = (r.depots||[])[i]; if(!d) return;
-      const bt = document.createElement("button");
-      bt.className = "mini"; bt.textContent = "cloner";
-      bt.onclick = async ()=>{
-        bt.disabled = true;
-        try{ await api("/api/arsenal/clone", {nom: d.nom, url: d.url}); toast(d.nom + " clone"); }
-        catch(e){ toast(e.message); bt.disabled = false; }
+      d.innerHTML = h;
+      d.querySelector('[data-act="toggle"]').onclick = async () => {
+        try {
+          await api("/api/tools/" + pid + "/toggle", {actif: !o.actif});
+          chargerOutils();
+        } catch (e) { toast(e.message, true); }
       };
-      el.appendChild(bt);
-    });
-  }catch(e){ $("ar_res").innerHTML = "<span class='err'>" + esc(e.message) + "</span>"; }
-  b.disabled = false;
+      const open = d.querySelector('[data-act="open"]');
+      if (open) open.onclick = () =>
+        d.querySelector(".outil-corps").classList.toggle("on");
+      const run = d.querySelector('[data-act="run"]');
+      if (run) run.onclick = async () => {
+        const args = {};
+        d.querySelectorAll("[data-param]").forEach(i =>
+          args[i.dataset.param] = i.value);
+        const res = d.querySelector(".resultat");
+        const t0 = Date.now();
+        const ch = d.querySelector("[data-chrono]");
+        const timer = setInterval(() =>
+          ch.textContent = Math.round((Date.now() - t0) / 1000) + " s", 300);
+        run.disabled = true;
+        res.innerHTML = '<span class="muted">en cours...</span>';
+        try {
+          const j2 = await api("/api/tools/" + pid + "/" + o.route, args);
+          res.innerHTML = resultatRiche(j2);
+        } catch (e) {
+          res.innerHTML = '<p style="color:var(--rouge)">'
+            + echap(e.message) + "</p>";
+        }
+        clearInterval(timer);
+        ch.textContent = Math.round((Date.now() - t0) / 1000) + " s";
+        run.disabled = false;
+      };
+      el.appendChild(d);
+    }
+  } catch (e) { toast("outils illisibles : " + e.message, true); }
+}
+$("#btn-creer").onclick = () => {
+  const nom = $("#creer-nom").value.trim();
+  const but = $("#creer-but").value.trim();
+  if (!nom || !but) return toast("donne un nom ET un but", true);
+  occupe($("#btn-creer"),
+    api("/api/tools/create", {nom: nom, but: but}).then(j => {
+      $("#creer-res").innerHTML = resultatRiche(j);
+      chargerOutils();
+    }).catch(e => $("#creer-res").innerHTML =
+      '<p style="color:var(--rouge)">' + echap(e.message) + "</p>"),
+    "l IA code...");
 };
 
-// ---------- admin ----------
-function renduCfg(cfg){
-  const cible = $("ad_cfg"); cible.innerHTML = "";
-  const LIB = {pause_429:"pause entre essais de cle 429 (s)", temperature:"temperature (0-1)", max_tokens:"max_tokens par reponse",
-    timeout_llm:"timeout LLM (s)", voix_defaut:"voix par defaut", reflect_defaut:"chaine de reflexion par defaut",
-    modele_prefere:"modele prefere (vide = auto)", tts_actif:"voix activee", audio_auto:"lancement auto du son dans le chat",
-    max_historique:"messages d historique envoyes", arsenal_auto:"cloner l arsenal leger au demarrage"};
-  for(const [cle, val] of Object.entries(cfg)){
-    if(cle === "capacites" || cle === "arsenal_clones" || cle === "outils_actifs") continue;
-    const lab = LIB[cle] || cle;
-    const lg = document.createElement("div"); lg.className = "ligne";
-    if(typeof val === "boolean"){
-      lg.innerHTML = "<span style='flex:1'>" + esc(lab) + "</span>";
-      const c = document.createElement("input");
-      c.type = "checkbox"; c.checked = val; c.dataset.cle = cle;
-      c.style.width = "auto";
-      lg.appendChild(c);
-    }else{
-      lg.innerHTML = "<span style='flex:1'>" + esc(lab) + "</span>";
-      const i = document.createElement("input");
-      i.value = val; i.dataset.cle = cle; i.style.maxWidth = "220px";
-      lg.appendChild(i);
+/* ---------- arsenal ---------- */
+async function chargerArsenal() {
+  try {
+    const j = await lire("/api/arsenal");
+    const el = $("#arsenal-liste");
+    el.innerHTML = "";
+    for (const d0 of j.depots) {
+      const d = document.createElement("div");
+      d.className = "depot";
+      d.innerHTML = '<div class="info"><b>' + echap(d0.nom) + "</b> "
+        + '<span class="pill">' + echap(d0.id) + "</span>"
+        + (d0.clone ? '<span class="pill ok">clone ' + echap(d0.clone)
+          + "</span>" : "")
+        + '<p class="muted">' + echap(d0.description || d0.url || "")
+        + "</p></div>";
+      const acts = document.createElement("div");
+      acts.style.cssText = "display:flex; gap:8px; flex-wrap:wrap";
+      const bClone = document.createElement("button");
+      bClone.className = "btn-small";
+      bClone.textContent = "Cloner";
+      bClone.onclick = () => occupe(bClone,
+        api("/api/arsenal/clone", {id: d0.id})
+          .then(() => {toast(d0.nom + " clone"); chargerArsenal();})
+          .catch(e => toast(e.message, true)), "clone...");
+      acts.appendChild(bClone);
+      const bBrowse = document.createElement("button");
+      bBrowse.className = "btn-small";
+      bBrowse.textContent = "Explorer";
+      bBrowse.onclick = () => browser(d0.id);
+      acts.appendChild(bBrowse);
+      const bForge = document.createElement("button");
+      bForge.className = "btn-small btn-acc";
+      bForge.textContent = "Forger";
+      bForge.onclick = () => {
+        browser(d0.id).then(j2 => {
+          if (j2) $("#btn-forge").click();
+        });
+      };
+      acts.appendChild(bForge);
+      d.appendChild(acts);
+      el.appendChild(d);
     }
-    cible.appendChild(lg);
+  } catch (e) { toast("arsenal illisible : " + e.message, true); }
+}
+async function browser(id) {
+  try {
+    const j = await lire("/api/arsenal/browse?id="
+      + encodeURIComponent(id));
+    $("#browser").style.display = "block";
+    $("#browser-titre").textContent = "Depot : " + j.id;
+    $("#browser-readme").textContent = j.readme || "(pas de README)";
+    const fl = $("#fichiers-liste");
+    fl.innerHTML = "";
+    for (const f of j.fichiers.slice(0, 60)) {
+      const s = document.createElement("span");
+      s.textContent = f.chemin;
+      s.onclick = async () => {
+        try {
+          const j2 = await api("/api/code/read", {chemin: "arsenal/" + j.id
+            + "/" + f.chemin});
+          $("#browser-readme").textContent = j2.contenu.slice(0, 6000);
+        } catch (e) { toast("fichier non lisible", true); }
+      };
+      fl.appendChild(s);
+    }
+    $("#browser").scrollIntoView({behavior: "smooth"});
+    return j;
+  } catch (e) { toast("browse : " + e.message, true); }
+}
+$("#btn-ars-url").onclick = () => {
+  const url = $("#ars-url").value.trim();
+  if (!url) return;
+  occupe($("#btn-ars-url"),
+    api("/api/arsenal/clone", {url: url}).then(() => {
+      toast("depot clone"); chargerArsenal();
+    }).catch(e => toast(e.message, true)), "clone...");
+};
+$("#btn-forge").onclick = () => {
+  const id = $("#browser-titre").textContent.replace("Depot : ", "").trim();
+  if (!id) return toast("explore d'abord un depot", true);
+  occupe($("#btn-forge"),
+    api("/api/arsenal/forge", {id: id, but: $("#forge-but").value.trim()})
+      .then(j => {
+        $("#forge-res").innerHTML = resultatRiche(j);
+        toast("outil forge : " + (j.id || "?"));
+      }).catch(e => $("#forge-res").innerHTML =
+        '<p style="color:var(--rouge)">' + echap(e.message) + "</p>"),
+    "l IA forge...");
+};
+$("#btn-ars-chercher").onclick = () => {
+  const but = $("#ars-but").value.trim();
+  if (!but) return;
+  occupe($("#btn-ars-chercher"),
+    api("/api/arsenal/search", {but: but}).then(j =>
+      $("#ars-chercher-res").innerHTML = resultatRiche(j))
+      .catch(e => toast(e.message, true)), "recherche...");
+};
+
+/* ---------- code ---------- */
+async function chargerCode() {
+  try {
+    const j = await lire("/api/code");
+    const el = $("#code-liste");
+    el.innerHTML = "";
+    for (const f of j.fichiers) {
+      const d = document.createElement("div");
+      d.textContent = f;
+      if (f === ETAT.codeFichier) d.classList.add("on");
+      d.onclick = () => ouvrirCode(f);
+      el.appendChild(d);
+    }
+    if ((!ETAT.codeFichier || !j.fichiers.includes(ETAT.codeFichier))
+        && j.fichiers.length) ouvrirCode(j.fichiers[0]);
+  } catch (e) { toast("code illisible : " + e.message, true); }
+}
+async function ouvrirCode(f) {
+  ETAT.codeFichier = f;
+  $$("#code-liste div").forEach(d =>
+    d.classList.toggle("on", d.textContent === f));
+  $("#code-titre").textContent = f;
+  try {
+    const j = await api("/api/code/read", {chemin: f});
+    $("#code-contenu").value = j.contenu;
+    versions();
+  } catch (e) { toast(e.message, true); }
+}
+async function versions() {
+  if (!ETAT.codeFichier) return;
+  try {
+    const j = await api("/api/code/versions", {chemin: ETAT.codeFichier});
+    const el = $("#versions-liste");
+    el.innerHTML = j.versions.length ? "<h3>Versions</h3>" : "";
+    for (const v of j.versions.slice().reverse()) {
+      const d = document.createElement("div");
+      d.className = "version-ligne";
+      d.innerHTML = '<span style="flex:1">' + echap(v.fichier) + " — "
+        + echap(v.date) + " — " + v.lignes + " lignes</span>";
+      const b = document.createElement("button");
+      b.className = "btn-small";
+      b.textContent = "activer";
+      b.onclick = () => occupe(b,
+        api("/api/code/activate", {chemin: ETAT.codeFichier,
+          version: v.fichier}).then(j2 => {
+          toast("version activee. " + j2.relance);
+          ouvrirCode(ETAT.codeFichier);
+        }).catch(e => toast(e.message, true)), "...");
+      d.appendChild(b);
+      el.appendChild(d);
+    }
+  } catch (e) {}
+}
+$("#btn-save").onclick = () => occupe($("#btn-save"),
+  api("/api/code/save", {chemin: ETAT.codeFichier,
+    contenu: $("#code-contenu").value}).then(j => {
+    $("#code-res").innerHTML = "<p>Enregistre. " + echap(j.relance) + "</p>";
+    toast("enregistre (backup : " + j.backup + ")");
+  }).catch(e => toast(e.message, true)), "...");
+$("#btn-rollback").onclick = () => occupe($("#btn-rollback"),
+  api("/api/code/rollback", {chemin: ETAT.codeFichier}).then(j => {
+    toast("restaure depuis " + j.restaure_depuis);
+    ouvrirCode(ETAT.codeFichier);
+  }).catch(e => toast(e.message, true)), "...");
+$("#btn-improve").onclick = () => occupe($("#btn-improve"),
+  api("/api/code/improve", {chemin: ETAT.codeFichier,
+    consigne: $("#improve-consigne").value.trim()}).then(j => {
+    $("#code-res").innerHTML = "<p>nouvelle version <b>"
+      + echap(j.version) + "</b> (" + echap(j.model) + ") — "
+      + echap(j.note) + "</p>";
+    versions();
+  }).catch(e => $("#code-res").innerHTML =
+    '<p style="color:var(--rouge)">' + echap(e.message) + "</p>"),
+  "l IA ecrit...");
+
+/* ---------- auto-amelioration ---------- */
+async function chargerAmelio() {
+  try {
+    const j = await lire("/api/code");
+    const sel = $("#si-chemin");
+    const ancien = sel.value;
+    sel.innerHTML = j.fichiers.filter(f => f.endsWith(".py")).map(f =>
+      "<option" + (f === ancien ? " selected" : "") + ">" + echap(f)
+      + "</option>").join("");
+  } catch (e) {}
+  try {
+    const j = await lire("/api/conscience");
+    $("#conscience-pre").textContent = j.conscience || "(vide)";
+  } catch (e) {}
+  try {
+    const j = await api("/api/selfimprove/history", {});
+    const items = j.historique || j.journal || [];
+    $("#si-hist").innerHTML = items.slice(0, 20).map(h =>
+      '<div class="mem-ligne"><small>'
+      + echap(h.horodatage || h.date || "") + "</small><br>"
+      + echap(String(h.contenu || h.texte || JSON.stringify(h)).slice(0, 300))
+      + "</div>").join("")
+      || '<p class="muted">aucune boucle encore.</p>';
+  } catch (e) {
+    $("#si-hist").innerHTML = '<p class="muted">historique indisponible.</p>';
+  }
+  try {
+    const j = await lire("/api/maitre/state");
+    $("#maitre-res").innerHTML = resultatRiche(j);
+  } catch (e) {}
+}
+$("#btn-si").onclick = () => {
+  const chemin = $("#si-chemin").value;
+  const boucles = parseInt($("#si-boucles").value, 10);
+  $("#si-res").innerHTML = '<span class="muted">boucles en cours... '
+    + "ca peut prendre plusieurs minutes. Laisse l'onglet ouvert.</span>";
+  occupe($("#btn-si"),
+    api("/api/selfimprove/run", {chemin: chemin,
+      but: $("#si-but").value.trim(), boucles: boucles}).then(j => {
+      $("#si-res").innerHTML = resultatRiche(j);
+      chargerAmelio();
+    }).catch(e => $("#si-res").innerHTML =
+      '<p style="color:var(--rouge)">' + echap(e.message) + "</p>"),
+    "boucles...");
+};
+$("#btn-maitre").onclick = () => occupe($("#btn-maitre"),
+  api("/api/maitre/run", {}).then(j => {
+    $("#maitre-res").innerHTML = resultatRiche(j);
+  }).catch(e => toast(e.message, true)), "passe maitre...");
+
+/* ---------- memoire ---------- */
+async function chargerMemoire() {
+  try {
+    const j = await lire("/api/memoire");
+    const st = j.stats || {};
+    $("#mem-stats").textContent =
+      (st.total || 0) + " souvenirs — "
+      + Object.keys(st.tiroirs || {}).length + " tiroirs";
+    const el = $("#mem-liste");
+    el.innerHTML = "";
+    for (const m of j.resultats || []) {
+      const d = document.createElement("div");
+      d.className = "mem-ligne";
+      d.innerHTML = "<small>" + echap(m.horodatage) + " · "
+        + echap(m.tiroir) + " · " + echap(m.temps) + "</small><br>"
+        + echap(String(m.contenu || "").slice(0, 260));
+      el.appendChild(d);
+    }
+  } catch (e) {}
+  try {
+    const j = await lire("/api/memoire/toile");
+    const t = $("#toile");
+    t.innerHTML = "";
+    const tops = j.mots || j.noeuds || [];
+    for (const n of tops.slice(0, 30)) {
+      const mot = typeof n === "string" ? n : (n.mot || "?");
+      const poid = typeof n === "object" ? (n.poids || n.n || 1) : 1;
+      const s = document.createElement("span");
+      s.className = "noeud" + (poid > 3 ? " gros" : "");
+      s.textContent = mot + (typeof n === "object" ? " " + poid : "");
+      t.appendChild(s);
+    }
+    if (!tops.length) t.innerHTML = '<p class="muted">la toile se tissera '
+      + "quand la memoire se remplira.</p>";
+  } catch (e) {}
+}
+$("#btn-mem-q").onclick = async () => {
+  const q = $("#mem-q").value.trim();
+  if (!q) return;
+  try {
+    const j = await lire("/api/memoire?q=" + encodeURIComponent(q));
+    $("#mem-liste").innerHTML = (j.resultats || []).map(m =>
+      '<div class="mem-ligne"><small>' + echap(m.horodatage) + " · "
+      + echap(m.tiroir) + "</small><br>"
+      + echap(String(m.contenu || "").slice(0, 260)) + "</div>").join("")
+      || '<p class="muted">rien trouve.</p>';
+  } catch (e) { toast(e.message, true); }
+};
+
+/* ---------- audiotheque ---------- */
+async function chargerAudio() {
+  try {
+    const j = await lire("/api/audioteque");
+    const el = $("#audio-liste");
+    el.innerHTML = "";
+    for (const s of (j.sons || []).slice().reverse()) {
+      const d = document.createElement("div");
+      d.className = "carte";
+      d.innerHTML = '<div class="ligne"><span style="flex:1">'
+        + echap(String(s.texte || "").slice(0, 140))
+        + '</span><audio controls preload="none" src="/tts/'
+        + echap(s.fichier) + '"></audio></div><small class="muted">'
+        + echap(s.voix) + " · " + echap(s.horodatage) + "</small>";
+      el.appendChild(d);
+    }
+    if (!(j.sons || []).length) el.innerHTML =
+      '<div class="carte muted">rien encore : clique "ecouter" sur un '
+      + "message du chat.</div>";
+  } catch (e) { toast("audiotheque : " + e.message, true); }
+}
+
+/* ---------- admin ---------- */
+function chargerAdmin() {
+  const st = ETAT.state;
+  if (!st) return;
+  const pf = $("#profil-form");
+  pf.innerHTML = "";
+  for (const k of Object.keys(st.champs_profil || {})) {
+    pf.innerHTML += '<label style="display:block; font-size:12.5px; '
+      + 'color:var(--txt2); margin:8px 0 3px">' + echap(st.champs_profil[k])
+      + "</label>"
+      + '<input data-profil="' + echap(k) + '" value="'
+      + echap(st.profil[k] || "") + '">';
+  }
+  const cfg = $("#cfg-form");
+  cfg.innerHTML = "";
+  const defs = [
+    ["pause_429", "pause entre 2 essais de cle (429)", "num"],
+    ["temperature", "temperature (creativite 0-1)", "num"],
+    ["max_tokens", "longueur max des reponses", "num"],
+    ["timeout_llm", "timeout LLM (s)", "num"],
+    ["voix_defaut", "voix par defaut", "voix"],
+    ["reflect_defaut", "chaine de raisonnement", "chain"],
+    ["tts_actif", "voix activee", "bool"],
+    ["audio_auto", "lecture auto des reponses", "bool"],
+    ["arsenal_auto", "clonage auto des depots legers", "bool"],
+    ["maitre_actif", "passe maitre automatique", "bool"],
+    ["maitre_interval", "intervalle du passe maitre (min)", "num"],
+  ];
+  for (const def of defs) {
+    const k = def[0], lab = def[1], type = def[2];
+    const v = st.config[k];
+    if (type === "bool") {
+      cfg.innerHTML += '<div class="cfg-ligne"><label>' + lab + "</label>"
+        + '<input type="checkbox" data-cfg="' + k + '"'
+        + (v ? " checked" : "") + "></div>";
+    } else if (type === "voix") {
+      cfg.innerHTML += '<div class="cfg-ligne"><label>' + lab + "</label>"
+        + '<select data-cfg="' + k + '">'
+        + '<option value="fr-FR-DeniseNeural"'
+        + (v === "fr-FR-DeniseNeural" ? " selected" : "")
+        + '>femme (Denise)</option>'
+        + '<option value="fr-FR-HenriNeural"'
+        + (v === "fr-FR-HenriNeural" ? " selected" : "")
+        + '>homme (Henri)</option></select></div>';
+    } else if (type === "chain") {
+      cfg.innerHTML += '<div class="cfg-ligne"><label>' + lab + "</label>"
+        + '<select data-cfg="' + k + '">'
+        + ["direct", "cot", "tot", "reflexion", "debate", "socratic",
+          "plan", "agent"].map(c =>
+          "<option" + (v === c ? " selected" : "") + ">" + c + "</option>"
+        ).join("") + "</select></div>";
+    } else {
+      cfg.innerHTML += '<div class="cfg-ligne"><label>' + lab + "</label>"
+        + '<input type="number" step="any" data-cfg="' + k
+        + '" value="' + echap(v) + '"></div>';
+    }
+  }
+  lire("/api/state").then(j => {
+    $("#etat-serveur").textContent = JSON.stringify({
+      cles: j.keys, setup: j.setup_done, profil: j.profil,
+      capacites: j.capacites, personas: j.personas}, null, 2);
+  }).catch(() => {});
+}
+$("#btn-profil").onclick = () => {
+  const profil = {};
+  $$("#profil-form [data-profil]").forEach(i =>
+    profil[i.dataset.profil] = i.value);
+  occupe($("#btn-profil"),
+    api("/api/setup", {profil: profil}).then(() => {
+      $("#profil-res").innerHTML = "<p class='muted'>profil enregistre.</p>";
+      boot();
+    }).catch(e => toast(e.message, true)), "...");
+};
+$("#btn-generate").onclick = () => occupe($("#btn-generate"),
+  api("/api/setup/generate", {}).then(j => {
+    $("#profil-res").innerHTML = resultatRiche(j.persona);
+    toast("IA dediee creee : " + j.persona.nom);
+    boot();
+  }).catch(e => $("#profil-res").innerHTML =
+    '<p style="color:var(--rouge)">' + echap(e.message) + "</p>"),
+  "naissance...");
+$("#btn-cles").onclick = () => occupe($("#btn-cles"),
+  api("/api/setup", {cles: $("#cles-zone").value}).then(j => {
+    $("#cles-res").innerHTML = "<p>" + j.keys + " cle(s) chargee(s).</p>";
+    $("#cles-zone").value = "";
+    boot();
+  }).catch(e => toast(e.message, true)), "...");
+$("#btn-test-cles").onclick = () => occupe($("#btn-test-cles"),
+  api("/api/keys/test", {}).then(j => {
+    $("#cles-res").innerHTML = "<p>" + j.vivantes + "/" + j.testees
+      + " cles vivantes (sur " + j.total + " chargees)</p>";
+  }).catch(e => toast(e.message, true)), "test...");
+$("#btn-cfg").onclick = () => {
+  const patch = {};
+  $$("#cfg-form [data-cfg]").forEach(i => {
+    patch[i.dataset.cfg] = i.type === "checkbox" ? i.checked
+      : (i.type === "number" ? parseFloat(i.value) || 0 : i.value);
+  });
+  occupe($("#btn-cfg"),
+    api("/api/config", {patch: patch}).then(() => {
+      $("#cfg-res").innerHTML = "<p class='muted'>reglages enregistres.</p>";
+      boot();
+    }).catch(e => toast(e.message, true)), "...");
+};
+function pb(id) {
+  const el = $("#pb-res");
+  el.innerHTML = '<span class="muted">sonde en cours...</span>';
+  api(id, {}).then(j => el.innerHTML = resultatRiche(j))
+    .catch(e => el.innerHTML =
+      '<p style="color:var(--rouge)">' + echap(e.message) + "</p>");
+}
+$("#pb-rpm").onclick = () => pb("/api/probe/rpm");
+$("#pb-vision").onclick = () => pb("/api/probe/img2txt");
+$("#pb-img2img").onclick = () => pb("/api/probe/img2img");
+$("#pb-video").onclick = () => pb("/api/probe/video");
+
+/* ---------- setup modal ---------- */
+function modalSetup() {
+  const st = ETAT.state;
+  let champs = "";
+  for (const k of Object.keys(st.champs_profil || {})) {
+    champs += '<label style="display:block; font-size:12.5px; '
+      + 'color:var(--txt2); margin:10px 0 3px">' + echap(st.champs_profil[k])
+      + "</label>"
+      + '<input data-setup="' + echap(k) + '" value="'
+      + echap(st.profil[k] || "") + '">';
+  }
+  $("#modal").innerHTML = "<h2>Bienvenue. Apprenons a nous connaitre.</h2>"
+    + champs
+    + '<label style="display:block; font-size:12.5px; color:var(--txt2); '
+    + 'margin:14px 0 3px">Tes cles API Agnes (une par ligne, elles restent '
+    + "sur ton PC)</label>"
+    + '<textarea id="setup-cles" rows="4"></textarea>'
+    + '<div class="ligne" style="margin-top:16px">'
+    + '<button class="btn-acc" id="setup-ok">Demarrer</button>'
+    + '<button id="setup-plus-tard">Plus tard</button></div>'
+    + '<div class="resultat" id="setup-res"></div>';
+  $("#modal-fond").classList.add("on");
+  $("#setup-ok").onclick = async () => {
+    const profil = {};
+    $$("#modal [data-setup]").forEach(i => profil[i.dataset.setup] = i.value);
+    try {
+      await api("/api/setup", {profil: profil, cles: $("#setup-cles").value});
+      $("#modal-fond").classList.remove("on");
+      boot();
+      toast("profil et cles enregistres");
+    } catch (e) {
+      $("#setup-res").innerHTML =
+        '<p style="color:var(--rouge)">' + echap(e.message) + "</p>";
+    }
+  };
+  $("#setup-plus-tard").onclick = () =>
+    $("#modal-fond").classList.remove("on");
+}
+
+/* ---------- oeil + pied ---------- */
+setInterval(() => {
+  const p = $("#pupille");
+  if (!p) return;
+  p.setAttribute("cx", 20 + (Math.random() - 0.5) * 8);
+  p.setAttribute("cy", 20 + (Math.random() - 0.5) * 4);
+}, 2600);
+function majPied(rpm) {
+  const st = ETAT.state;
+  if (st) {
+    $("#keys-txt").textContent = st.keys + " cle(s)";
+    $("#keys-dot").classList.toggle("zero", !st.keys);
+  }
+  if (rpm != null)
+    $("#rpm-txt").textContent = "RPM reel ~ " + rpm;
+}
+
+/* ---------- boot ---------- */
+async function boot() {
+  try {
+    ETAT.state = await lire("/api/state");
+    const st = ETAT.state;
+    const sel = $("#sel-persona");
+    sel.innerHTML = Object.keys(st.personas || {}).map(id =>
+      '<option value="' + echap(id) + '">' + echap(st.personas[id].emoji)
+      + " " + echap(st.personas[id].nom) + "</option>").join("");
+    majPied();
+    const j = await lire("/api/health");
+    majPied(j.rpm_reel);
+    chargerConvs();
+    if (!st.setup_done && !$("#modal-fond").classList.contains("on"))
+      modalSetup();
+  } catch (e) {
+    $("#keys-txt").textContent = "serveur injoignable";
+    $("#keys-dot").classList.add("zero");
   }
 }
-async function rafraichirAdmin(){
-  const cfg = (await api("/api/config")).config;
-  renduCfg(cfg);
-  $("ad_cles").textContent = ETAT.keys + " cle(s) chargee(s) — elles restent dans api_keys.txt, sur ton PC.";
-}
-$("b_adsave").onclick = async ()=>{
-  const patch = {};
-  $("ad_cfg").querySelectorAll("input[data-cle]").forEach(i=>{
-    patch[i.dataset.cle] = i.type === "checkbox" ? i.checked : (isNaN(parseFloat(i.value)) || i.value.trim() === "" ? i.value : parseFloat(i.value));
-  });
-  try{
-    const r = await api("/api/config", {patch});
-    renduCfg(r.config); toast("reglages enregistres");
-  }catch(e){ toast(e.message); }
-};
-$("b_adcles").onclick = async ()=>{
-  const v = $("ad_clesnew").value.trim();
-  if(!v){ toast("colle des cles d abord"); return; }
-  try{
-    await api("/api/setup", {profil: {}, cles: v});
-    ETAT = await api("/api/state");
-    $("clestamp").textContent = ETAT.keys + " cle(s)";
-    $("ad_clesnew").value = "";
-    rafraichirAdmin(); toast("cles enregistrees : " + ETAT.keys);
-  }catch(e){ toast(e.message); }
-};
-$("b_adtest").onclick = async ()=>{
-  $("ad_res").textContent = "test de toutes les cles en parallele...";
-  try{
-    const r = await api("/api/keys/test", {});
-    $("ad_res").innerHTML = "<span class='ok'>" + r.vivantes + " / " + r.total + " vivantes</span> (testees : " + r.testees + ")";
-  }catch(e){ $("ad_res").textContent = e.message; }
-};
-
 boot();
+setInterval(boot, 30000);
 </script>
 </body>
 </html>

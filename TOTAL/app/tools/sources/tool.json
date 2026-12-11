@@ -7,5 +7,12 @@
   "route": "run",
   "test": {
     "question": "intelligence artificielle"
-  }
+  },
+  "params": [
+    {
+      "nom": "question",
+      "type": "text",
+      "label": "Ta question (web, hacker news...)"
+    }
+  ]
 }
