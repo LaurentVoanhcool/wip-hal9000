@@ -8,5 +8,17 @@
   "test": {
     "sujet": "l'IA et l'avenir de l'humanite",
     "tours": 1
-  }
+  },
+  "params": [
+    {
+      "nom": "sujet",
+      "type": "text",
+      "label": "Sujet (laisse vide : l IA puise dans ta memoire)"
+    },
+    {
+      "nom": "tours",
+      "type": "number",
+      "label": "Tours de dialogue (1 tour = 2 repliques)"
+    }
+  ]
 }

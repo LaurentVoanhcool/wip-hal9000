@@ -64,6 +64,30 @@ Chaque concept cite sa source et ou il se trouve dans le code.
   apres chargement, reponse gracieuse si la route echoue.
 - Outils embarques : image (txt2img Agnes sert localement), radio (2 IA
   dialoguent en voix), sources (Wikipedia/HN/arXiv en parallele).
+- **Formulaires d'outils (nouveau, TOTAL)** : chaque `tool.json` declare ses
+  `params` (nom, type, label) ; l'onglet Outils genere le formulaire et
+  execute l'outil pour de vrai (chrono, resultat riche : image affichee,
+  audio rejouable, JSON en details).
+- **Creation d'outil partagee** : `POST /api/tools/create` appelle la meme
+  generation que la forge (`_generer_outil`) — un outil cree part le chat
+  apparait immediatement dans la liste et dans le chat.
+
+## 5bis. Chat multimodal + conversations (nouveau, TOTAL)
+
+- **Vision dans le chat** : image jointe (upload, collage, drag-drop) ->
+  description fiable par Agnes vision (`image_url` data URI) injectee dans
+  le message ; l'IA "voit" reellement, et la vignette reste dans la bulle.
+- **Conversations persistees (SQLite)** : colonne latrale de l'historique,
+  survit au F5 et au redemarrage, titre auto, suppression, messages avec
+  image et outils utilises archives.
+- **Radio basee sur la memoire (nouveau, TOTAL)** : sans sujet donne, la
+  radio choisit son sujet d'apres `memoire_recentes` + `profil` (sujet_auto),
+  dialogue homme/femme (fr-FR-HenriNeural / fr-FR-DeniseNeural) avec une
+  voix par replique, chaque replique est un fichier `/tts/` rejouable
+  individuellement dans le lecteur.
+- **Lecture audio du chat** : bouton "ecouter" par bulle + lecture
+  automatique configurable (`audio_auto` + `tts_actif`), audiotheque remplie
+  automatiquement.
 
 ## 6. Persona dedie + profil (melanchon)
 

@@ -7,5 +7,12 @@
   "route": "run",
   "test": {
     "prompt": "un coucher de soleil sur la mer, style holographique"
-  }
+  },
+  "params": [
+    {
+      "nom": "prompt",
+      "type": "text",
+      "label": "Description de l image a generer"
+    }
+  ]
 }
