@@ -228,6 +228,8 @@ audio{height:36px}
     </div>
     <button class="nav on" data-vue="chat"><span class="ic">&#128172;</span><span
       class="txt">Chat</span></button>
+    <button class="nav" data-vue="agents"><span class="ic">&#129302;</span><span
+      class="txt">Agents</span></button>
     <button class="nav" data-vue="outils"><span class="ic">&#129520;</span><span
       class="txt">Outils</span></button>
     <button class="nav" data-vue="arsenal"><span class="ic">&#128033;</span><span
@@ -274,6 +276,7 @@ audio{height:36px}
                 <button class="btn-small" id="btn-img">Image</button>
                 <input type="file" id="image-fichier" accept="image/*">
                 <select id="sel-persona"></select>
+                <select id="sel-agent"><option value="0">sans agent specialiste</option></select>
                 <select id="sel-chain">
                   <option value="direct">direct</option>
                   <option value="cot">raisonnement (CoT)</option>
@@ -286,6 +289,43 @@ audio{height:36px}
                 </select>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- AGENTS -->
+      <div class="vue" id="vue-agents">
+        <div class="carte">
+          <h2>Agents specialistes</h2>
+          <p class="muted">Des experts crees par le cerveau central a partir de
+            ta memoire. Choisis-en un dans le chat (menu sous la zone de
+            saisie), ou cree le tien : l'IA ecrit son cerveau et le fait
+            vivre dans ta memoire.</p>
+          <div class="ligne" style="margin-top:10px">
+            <input id="agent-besoin" placeholder="De quel specialiste as-tu besoin ? (ex : un expert crypto)"
+              style="flex:2; min-width:240px">
+            <button class="btn-acc" id="btn-agent-gen">Creer avec l'IA</button>
+          </div>
+          <div class="ligne" style="margin-top:8px">
+            <button id="btn-agent-auto">Laisser le cerveau se specialiser (analyse ta memoire)</button>
+            <span id="agent-res" class="muted"></span>
+          </div>
+        </div>
+        <div id="agents-liste"></div>
+        <div class="carte" id="agent-editeur" style="display:none">
+          <h2 id="agent-ed-titre">Editer l agent</h2>
+          <div class="ligne"><input id="agent-nom" placeholder="Nom" style="flex:1"></div>
+          <div class="ligne"><input id="agent-emoji" placeholder="Emoji ou lettre" style="width:120px">
+            <input id="agent-voix" placeholder="voix (fr-FR-DeniseNeural / fr-FR-HenriNeural / vide)" style="flex:1"></div>
+          <div class="ligne"><input id="agent-spec" placeholder="Specialite (10 mots max)" style="flex:1">
+            <input id="agent-outils" placeholder="outils autorises (sources, image, radio, arsenal)" style="flex:1"></div>
+          <textarea id="agent-systeme" rows="6"
+            placeholder="Prompt systeme de l agent : personnalite, methode, limites"></textarea>
+          <div class="ligne" style="margin-top:10px">
+            <button class="btn-acc" id="btn-agent-save">Enregistrer</button>
+            <button id="btn-agent-annuler">Annuler</button>
+            <span class="spacer"></span>
+            <button id="btn-agent-suppr">Supprimer</button>
           </div>
         </div>
       </div>
@@ -435,6 +475,13 @@ audio{height:36px}
             <div id="mem-liste" style="max-height:420px; overflow-y:auto"></div>
           </div>
         </div>
+        <div class="carte">
+          <h2>Ce que j ai appris de toi (memoire d apprentissage)</h2>
+          <p class="muted">Extrait de tes conversations, renforce quand il
+            revient, applique dans chaque reponse. C'est mon cerveau
+            central qui s'ameliore.</p>
+          <div id="learnings-liste"></div>
+        </div>
       </div>
 
       <!-- AUDIOTHEQUE -->
@@ -551,6 +598,7 @@ $$(".nav").forEach(b => b.onclick = () => {
   $("#vue-" + b.dataset.vue).classList.add("on");
   $("#vue").scrollTop = 0;
   const v = b.dataset.vue;
+  if (v === "agents") chargerAgents();
   if (v === "outils") chargerOutils();
   if (v === "arsenal") chargerArsenal();
   if (v === "code") chargerCode();
@@ -789,6 +837,7 @@ async function envoyer() {
     }
     const j = await api("/api/chat", {message: msg, image: image || "",
       conv_id: ETAT.conv, persona: $("#sel-persona").value || "noyau",
+      agent_id: parseInt($("#sel-agent").value) || 0,
       chain: $("#sel-chain").value, history: hist});
     ETAT.conv = j.conv_id || ETAT.conv;
     bulleIA(j.reply, j.outils, j.image_note);
@@ -1121,6 +1170,7 @@ $("#btn-maitre").onclick = () => occupe($("#btn-maitre"),
 
 /* ---------- memoire ---------- */
 async function chargerMemoire() {
+  chargerLearnings();
   try {
     const j = await lire("/api/memoire");
     const st = j.stats || {};
@@ -1217,6 +1267,9 @@ function chargerAdmin() {
     ["arsenal_auto", "clonage auto des depots legers", "bool"],
     ["maitre_actif", "passe maitre automatique", "bool"],
     ["maitre_interval", "intervalle du passe maitre (min)", "num"],
+    ["cerveau_actif", "cerveau central automatique", "bool"],
+    ["cerveau_interval", "intervalle du cerveau central (min)", "num"],
+    ["learnings_actifs", "apprentissage automatique (memoire d'apprentissage)", "bool"],
   ];
   for (const def of defs) {
     const k = def[0], lab = def[1], type = def[2];
@@ -1362,6 +1415,133 @@ function majPied(rpm) {
     $("#rpm-txt").textContent = "RPM reel ~ " + rpm;
 }
 
+/* ---------- agents specialistes ---------- */
+let AGENTS = [];
+function remplirSelAgent() {
+  const sel = $("#sel-agent");
+  const v = sel.value || "0";
+  sel.innerHTML = '<option value="0">sans agent specialiste</option>'
+    + AGENTS.map(a => '<option value="' + a.id + '">' + echap(a.emoji)
+      + " " + echap(a.nom) + "</option>").join("");
+  sel.value = v;
+}
+function carteAgent(a) {
+  const d = document.createElement("div");
+  d.className = "outil-carte";
+  d.innerHTML = '<div class="titre"><b>' + echap(a.emoji) + " "
+    + echap(a.nom) + '</b>' + (a.auto ? '<span class="pill">cree par le cerveau</span>' : '')
+    + '<span class="spacer"></span>'
+    + '<button class="btn-small btn-agent-go" data-id="' + a.id + '">Discuter</button> '
+    + '<button class="btn-small btn-agent-ed" data-id="' + a.id + '">Editer</button></div>'
+    + '<p class="muted">' + echap(a.specialite || "")
+    + (a.outils ? " - outils : " + echap(a.outils) : "")
+    + (a.voix ? " - voix : " + echap(a.voix) : "") + '</p>';
+  d.querySelector(".btn-agent-go").onclick = () => {
+    $("#sel-agent").value = String(a.id);
+    $$(".nav").forEach(x => x.classList.toggle("on",
+      x.dataset.vue === "chat"));
+    $$(".vue").forEach(v => v.classList.remove("on"));
+    $("#vue-chat").classList.add("on");
+    $("#message").focus();
+  };
+  d.querySelector(".btn-agent-ed").onclick = () => {
+    $("#agent-ed-titre").textContent = "Editer : " + a.nom;
+    $("#agent-nom").value = a.nom;
+    $("#agent-emoji").value = a.emoji;
+    $("#agent-voix").value = a.voix || "";
+    $("#agent-spec").value = a.specialite || "";
+    $("#agent-outils").value = a.outils || "";
+    $("#agent-systeme").value = a.systeme || "";
+    $("#agent-editeur").dataset.id = a.id;
+    $("#agent-editeur").style.display = "";
+    $("#agent-editeur").scrollIntoView({behavior: "smooth"});
+  };
+  return d;
+}
+async function chargerAgents() {
+  try {
+    const j = await lire("/api/agents");
+    AGENTS = j.agents || [];
+    const el = $("#agents-liste");
+    el.innerHTML = "";
+    for (const a of AGENTS) el.appendChild(carteAgent(a));
+    remplirSelAgent();
+  } catch (e) {
+    $("#agents-liste").innerHTML =
+      '<p class="muted">Agents indisponibles : ' + echap(e.message) + '</p>';
+  }
+}
+function agentEdVider() {
+  $("#agent-editeur").style.display = "none";
+  $("#agent-editeur").dataset.id = "";
+  ["agent-nom", "agent-emoji", "agent-voix", "agent-spec",
+   "agent-outils", "agent-systeme"].forEach(id => { $(id).value = ""; });
+}
+$("#btn-agent-save").onclick = gardeBouton(async btn => {
+  await api("/api/agents", {
+    id: parseInt($("#agent-editeur").dataset.id) || 0,
+    nom: $("#agent-nom").value.trim(), emoji: $("#agent-emoji").value.trim() || "*",
+    specialite: $("#agent-spec").value.trim(), systeme: $("#agent-systeme").value,
+    outils: $("#agent-outils").value.trim(), voix: $("#agent-voix").value.trim()});
+  agentEdVider();
+  chargerAgents();
+}, "Enregistrer...");
+$("#btn-agent-annuler").onclick = agentEdVider;
+$("#btn-agent-suppr").onclick = gardeBouton(async btn => {
+  const id = parseInt($("#agent-editeur").dataset.id) || 0;
+  if (!id) return;
+  await api("/api/agents/delete", {id: id});
+  agentEdVider();
+  chargerAgents();
+}, "Supprimer...");
+$("#btn-agent-gen").onclick = gardeBouton(async btn => {
+  $("#agent-res").textContent = "l IA ecrit le cerveau de l agent...";
+  const j = await api("/api/agents/generate", {besoin: $("#agent-besoin").value.trim()});
+  $("#agent-res").textContent = j.ok ? "agent cree : " + j.nom
+    : "echec de creation";
+  $("#agent-besoin").value = "";
+  chargerAgents();
+}, "Creer...");
+$("#btn-agent-auto").onclick = gardeBouton(async btn => {
+  $("#agent-res").textContent = "le cerveau analyse ta memoire...";
+  const j = await api("/api/agents/autobuild", {});
+  $("#agent-res").textContent = j.crees && j.crees.length
+    ? "nouveaux specialistes : " + j.crees.join(", ")
+    : "tes agents couvrent deja tes besoins detectes"
+      + (j.detectes && j.detectes.length ? " (" + j.detectes.join(", ") + ")" : "");
+  chargerAgents();
+}, "Analyse...");
+
+/* ---------- learnings (memoire d apprentissage) ---------- */
+async function chargerLearnings() {
+  try {
+    const j = await lire("/api/learnings");
+    const el = $("#learnings-liste");
+    if (!j.learnings || !j.learnings.length) {
+      el.innerHTML = '<p class="muted">Rien encore : parle-lui, elle '
+        + 'apprend de chaque echange.</p>';
+      return;
+    }
+    el.innerHTML = "";
+    for (const l of j.learnings) {
+      const d = document.createElement("div");
+      d.className = "outil-carte";
+      d.innerHTML = '<div class="titre"><b>x' + l.score + '</b>'
+        + '<span class="pill">' + echap(l.source) + '</span>'
+        + '<span class="spacer"></span>'
+        + '<button class="btn-small btn-lf" data-id="' + l.id + '">oublier</button></div>'
+        + '<p>' + echap(l.insight) + '</p>';
+      d.querySelector(".btn-lf").onclick = gardeBouton(async btn => {
+        await api("/api/learnings/forget", {id: l.id});
+        chargerLearnings();
+      }, "...");
+      el.appendChild(d);
+    }
+  } catch (e) {
+    $("#learnings-liste").innerHTML = '<p class="muted">' + echap(e.message) + '</p>';
+  }
+}
+
 /* ---------- boot ---------- */
 async function boot() {
   try {
@@ -1372,6 +1552,7 @@ async function boot() {
       '<option value="' + echap(id) + '">' + echap(st.personas[id].emoji)
       + " " + echap(st.personas[id].nom) + "</option>").join("");
     majPied();
+    chargerAgents();
     const j = await lire("/api/health");
     majPied(j.rpm_reel);
     chargerConvs();

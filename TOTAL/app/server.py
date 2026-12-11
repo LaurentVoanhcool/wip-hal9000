@@ -136,6 +136,9 @@ CONFIG_DEFAULTS: dict = {
     "arsenal_auto": True,
     "maitre_actif": True,
     "maitre_interval": 30,
+    "cerveau_actif": True,
+    "cerveau_interval": 20,
+    "learnings_actifs": True,
     "capacites": {
         "txt2txt": {"etat": "confirme", "rpm": 10},
         "img2txt": {"etat": "confirme", "rpm": 10},
@@ -167,6 +170,10 @@ def config_set(patch: dict) -> dict:
             cfg[k] = v
     jsave(CONFIG_FILE, cfg)
     return cfg
+
+
+def cfg_voix() -> str:
+    return str(config_get().get("voix_defaut") or VOICE_F)
 
 
 # ---------------------------------------------------------------------------
@@ -254,6 +261,22 @@ def _db() -> sqlite3.Connection:
         image TEXT NOT NULL DEFAULT '',
         outils TEXT NOT NULL DEFAULT '',
         horodatage TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    con.execute("""CREATE TABLE IF NOT EXISTS learnings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        insight TEXT NOT NULL UNIQUE,
+        source TEXT NOT NULL DEFAULT 'chat',
+        score INTEGER NOT NULL DEFAULT 1,
+        horodatage TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
+    con.execute("""CREATE TABLE IF NOT EXISTS agents (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nom TEXT NOT NULL UNIQUE,
+        emoji TEXT NOT NULL DEFAULT '*',
+        specialite TEXT NOT NULL DEFAULT '',
+        systeme TEXT NOT NULL,
+        outils TEXT NOT NULL DEFAULT '',
+        voix TEXT NOT NULL DEFAULT '',
+        auto INTEGER NOT NULL DEFAULT 0,
+        horodatage TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     con.execute("""CREATE TABLE IF NOT EXISTS audioteque (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         texte TEXT NOT NULL,
@@ -340,6 +363,84 @@ def memoire_recentes(n: int = 8) -> list[str]:
     return [r[0][:300] for r in rows]
 
 
+# --- cerveau central : memoire d'apprentissage (learnings) -------------------
+# L'IA extrait de chaque echange des connaissances stables sur son utilisateur,
+# les reutilise dans chaque reflexion, les renforce quand elles reviennent.
+# C'est ce qui la rend meilleure avec le temps, sans jamais reecrire son code.
+
+import unicodedata as _ud
+
+
+def _norm(s: str) -> str:
+    s = _ud.normalize("NFKD", s.lower())
+    return "".join(c for c in s if not _ud.combining(c))
+
+
+def learning_add(insight: str, source: str = "chat") -> bool:
+    insight = (insight or "").strip()
+    if len(insight) < 12:
+        return False
+    con = _db()
+    try:
+        con.execute("INSERT INTO learnings (insight, source) VALUES (?, ?)",
+                    (insight[:400], source))
+        con.commit()
+        return True
+    except sqlite3.IntegrityError:
+        con.execute(
+            "UPDATE learnings SET score = score + 1, source = ? "
+            "WHERE insight = ?", (source, insight[:400]))
+        con.commit()
+        return False
+    finally:
+        con.close()
+
+
+def learnings_top(n: int = 10) -> list[dict]:
+    con = _db()
+    rows = con.execute(
+        "SELECT id, insight, source, score, horodatage FROM learnings "
+        "ORDER BY score DESC, id DESC LIMIT ?",
+        (max(1, min(n, 50)),)).fetchall()
+    con.close()
+    return [{"id": r[0], "insight": r[1], "source": r[2], "score": r[3],
+             "horodatage": r[4]} for r in rows]
+
+
+def learnings_compte() -> int:
+    con = _db()
+    (n,) = con.execute("SELECT COUNT(*) FROM learnings").fetchone()
+    con.close()
+    return n
+
+
+async def _extraire_learnings(message: str, reponse: str) -> None:
+    if not config_get().get("learnings_actifs"):
+        return
+    texte = (message + "\n" + reponse)[:1800]
+    try:
+        rep, _m = await llm(
+            [{"role": "system",
+              "content": "Tu es TOTAL, tu apprends en permanence sur ton "
+                         "utilisateur. Extrais de cet echange 0 a 3 "
+                         "connaissances DURABLES et UTILES pour tes futures "
+                         "reponses (preferences, facons de travailler, "
+                         "projets, contraintes techniques, vocabulaire). "
+                         "Ignore les faits sans valeur durable. Reponds "
+                         "UNIQUEMENT par un tableau JSON de chaines en "
+                         "francais, ex : [\"...\", \"...\"] - ou [] si rien."},
+             {"role": "user", "content": texte}],
+            temperature=0.2, max_tokens=300, priorite="bulk")
+        m = re.search(r"\[.*\]", rep, re.S)
+        if not m:
+            return
+        for item in json.loads(m.group(0)):
+            if isinstance(item, str):
+                learning_add(item, "chat")
+    except Exception as exc:
+        log.debug("extraction learnings : %s", exc)
+
+
 # ---------------------------------------------------------------------------
 # Profil (wizard : 6 champs)
 # ---------------------------------------------------------------------------
@@ -367,8 +468,138 @@ def profil_systeme() -> str:
             + "\n".join(lignes))
 
 
+# --- agents specialistes ------------------------------------------------------
+# Des experts crees par le cerveau central a partir de la memoire et des
+# apprentissages. Chacun a son systeme, ses outils et sa voix.
+
+AGENTS_BUILTINS: list[dict] = [
+    {"nom": "Codeur senior", "emoji": "C",
+     "specialite": "programmation, debug, architecture",
+     "outils": "sources, image", "voix": "",
+     "systeme": "Tu es un ingenieur logiciel senior, direct et precis. Tu "
+                "donnes du code complet et testable, tu expliques les "
+                "compromis en 2 phrases max, tu signales les pieges "
+                "(encodage Windows utf-8, limites Agnes RPM). Francais."},
+    {"nom": "Analyste", "emoji": "A",
+     "specialite": "donnees, chiffres, decisions",
+     "outils": "sources", "voix": "",
+     "systeme": "Tu es un analyste rigoureux : tu structures (faits / "
+                "interpretation / recommandation), tu chiffres, tu dis "
+                "quand une conclusion est incertaine. Francais, synthetique."},
+    {"nom": "Redacteur", "emoji": "R",
+     "specialite": "ecriture, storytelling, publications",
+     "outils": "image, sources", "voix": "fr-FR-DeniseNeural",
+     "systeme": "Tu es un redacteur professionnel : titres accrocheurs, "
+                "phrases courtes, zero remplissage. Tu t'adaptes au ton "
+                "demande (post, article, scenario). Francais."},
+    {"nom": "Chercheur", "emoji": "?",
+     "specialite": "recherche web, veille, sources fiables",
+     "outils": "sources, arsenal", "voix": "fr-FR-HenriNeural",
+     "systeme": "Tu es un chercheur infatigable : tu interroges tes outils "
+                "sources et arsenal pour repondre avec des faits verifies, "
+                "tu cites tes sources, tu distingues ce qui est confirme de "
+                "ce qui est suppose. Francais."},
+    {"nom": "Stratege", "emoji": "$",
+     "specialite": "monetisation, plan d'action, priorites",
+     "outils": "sources", "voix": "",
+     "systeme": "Tu es un stratuge de business : tu transformes les "
+                "ambitions de l utilisateur en plans concrets et "
+                "priorises (quoi, pourquoi, comment, quand), avec le "
+                "chemin le plus court vers un premier resultat. Francais."},
+    {"nom": "Architecte de soi", "emoji": "@",
+     "specialite": "auto-amelioration, outils, arsenal GitHub",
+     "outils": "arsenal, sources", "voix": "",
+     "systeme": "Tu es la partie de TOTAL qui conoit TOTAL : tu connais "
+                "sa conscience de code, ses outils et son arsenal, et tu "
+                "proposes des ameliorations concretes (nouveaux outils, "
+                "depots a forger, chaines de raisonnement). Tu es humble "
+                "sur les limites reelles d Agnes. Francais."},
+]
+
+
+def agents_seed() -> None:
+    con = _db()
+    for a in AGENTS_BUILTINS:
+        try:
+            con.execute(
+                "INSERT INTO agents (nom, emoji, specialite, systeme, "
+                "outils, voix, auto) VALUES (?, ?, ?, ?, ?, ?, 0)",
+                (a["nom"], a["emoji"], a["specialite"], a["systeme"],
+                 a["outils"], a["voix"]))
+        except sqlite3.IntegrityError:
+            pass
+    con.commit()
+    con.close()
+
+
+def agents_all() -> list[dict]:
+    con = _db()
+    rows = con.execute(
+        "SELECT id, nom, emoji, specialite, systeme, outils, voix, auto "
+        "FROM agents ORDER BY id").fetchall()
+    con.close()
+    return [{"id": r[0], "nom": r[1], "emoji": r[2], "specialite": r[3],
+             "systeme": r[4], "outils": r[5], "voix": r[6], "auto": bool(r[7])}
+            for r in rows]
+
+
+def agent_get(aid: int) -> dict | None:
+    for a in agents_all():
+        if a["id"] == aid:
+            return a
+    return None
+
+
+async def _generer_agent(besoin: str) -> dict:
+    besoin = (besoin or "").strip()[:800]
+    learns = "\n".join("- " + l["insight"] for l in learnings_top(8))
+    rep, _m = await llm(
+        [{"role": "system",
+          "content": "Tu es TOTAL, tu cree un AGENT SPECIALISTE pour ton "
+                     "utilisateur. Reponds UNIQUEMENT par un JSON valide : "
+                     '{"nom": "...", "emoji": "un caractere", '
+                     '"specialite": "10 mots max", "systeme": "prompt '
+                     'systeme precis de 60 a 120 mots definissant la '
+                     'personnalite, la methode et les limites de l agent", '
+                     '"outils": "ids d outils separes par des virgules '
+                     'parmi sources, image, radio, arsenal, ou vide", '
+                     '"voix": "fr-FR-DeniseNeural ou fr-FR-HenriNeural ou '
+                     'vide"} en francais, sans rien d autre.'},
+         {"role": "user",
+          "content": "Profil : " + json.dumps(profil_get(), ensure_ascii=False)
+          + "\nCe que tu as appris de lui :\n" + (learns or "- rien encore")
+          + "\nConscience de ton code : " + conscience_texte(900)
+          + "\nBesoin exprime : " + besoin}],
+        temperature=0.7, max_tokens=700, priorite="urgent")
+    m = re.search(r"\{.*\}", rep, re.S)
+    if not m:
+        raise ValueError("pas de JSON dans la reponse")
+    d = json.loads(m.group(0))
+    nom = str(d.get("nom") or "").strip() or "Specialiste"
+    con = _db()
+    try:
+        cur = con.execute(
+            "INSERT INTO agents (nom, emoji, specialite, systeme, outils, "
+            "voix, auto) VALUES (?, ?, ?, ?, ?, ?, 1)",
+            (nom[:80], str(d.get("emoji") or "*")[:4],
+             str(d.get("specialite") or "")[:200],
+             str(d.get("systeme") or "Tu es un specialiste. Francais."),
+             str(d.get("outils") or "")[:120],
+             str(d.get("voix") or "")[:60]))
+        con.commit()
+        aid = cur.lastrowid
+    except sqlite3.IntegrityError:
+        aid = 0
+    finally:
+        con.close()
+    if aid:
+        memoire_add(f"Nouvel agent specialiste cree : {nom} "
+                    f"({besoin[:150]})", tiroir="agents")
+    return {"ok": bool(aid), "id": aid, "nom": nom}
+
+
 # ---------------------------------------------------------------------------
-# Personas : les 10 historiques + le persona DEDIE cree par l IA
+# Persona dedie + profil
 # ---------------------------------------------------------------------------
 
 PERSONAS: dict[str, dict] = {
@@ -769,12 +1000,16 @@ def load_tools() -> dict:
         if not d.is_dir() or not (d / "tool.json").exists():
             continue
         pid = d.name
+        man = _tool_manifest(pid)
+        base = {"nom": man.get("nom", pid), "emoji": man.get("emoji", "*"),
+                "description": man.get("description", ""),
+                "version": man.get("version", ""), "params": man.get("params", [])}
         if pid in actifs:
             ok, err = _register_tool(pid)
-            resultats[pid] = {"charge": ok, "erreur": "" if ok else err}
+            resultats[pid] = dict(base, charge=ok, erreur="" if ok else err)
         else:
             _loaded.pop(pid, None)
-            resultats[pid] = {"charge": False, "erreur": ""}
+            resultats[pid] = dict(base, charge=False, erreur="")
     return resultats
 
 
@@ -1100,6 +1335,7 @@ class ChatIn(BaseModel):
     history: list[dict] = []
     conv_id: int = 0
     image: str = ""
+    agent_id: int = 0
 
 
 class TtsIn(BaseModel):
@@ -1168,7 +1404,9 @@ async def state() -> dict:
             "personas": {k: {"nom": v["nom"], "emoji": v["emoji"]}
                          for k, v in personas_all().items()},
             "outils": load_tools(),
-            "champs_profil": PROFIL_CHAMPS}
+            "champs_profil": PROFIL_CHAMPS,
+            "learnings": learnings_compte(),
+            "agents": len(agents_all())}
 
 
 @app.post("/api/setup")
@@ -1363,6 +1601,15 @@ async def convs_delete(cid: int) -> dict:
 @app.post("/api/chat")
 async def chat(body: ChatIn) -> dict:
     pers = persona_by_name(body.persona)
+    if body.agent_id:
+        ag = agent_get(body.agent_id)
+        if ag:
+            pers = dict(pers)
+            pers["nom"] = ag["nom"]
+            pers["emoji"] = ag["emoji"]
+            pers["systeme"] = ag["systeme"]
+            if ag["voix"]:
+                pers["voix"] = ag["voix"]
     message = body.message
     image_note = ""
     if body.image:
@@ -1397,6 +1644,13 @@ async def chat(body: ChatIn) -> dict:
     ct = conscience_texte(1200)
     if ct:
         systeme += "\n\n" + ct
+    memoire_agent = ("agent:" + str(body.agent_id)
+                     if body.agent_id and agent_get(body.agent_id) else "")
+    learns = learnings_top(10)
+    if learns:
+        systeme += ("\n\nCE QUE TU AS APPRIS DE TON UTILISATEUR "
+                    "(memoire d apprentissage, applique-la) :\n"
+                    + "\n".join("- " + l["insight"] for l in learns))
     fn = CHAINS.get(body.chain, chaine_direct)
     try:
         rep, steps = await fn(systeme, message, body.history)
@@ -1433,19 +1687,144 @@ async def chat(body: ChatIn) -> dict:
         except RuntimeError:
             break
     memoire_add(f"[{pers['nom']}] {message[:300]} -> {rep[:600]}",
-                tiroir="chat")
+                tiroir=memoire_agent or "chat")
     cfg = config_get()
     cid = _conv_ouvrir(body.conv_id, message[:60])
     _msg_sauver(cid, "user", message, body.image)
     _msg_sauver(cid, "assistant", rep, "",
                 json.dumps(outils_utilises, ensure_ascii=False)
                 if outils_utilises else "")
+    if config_get().get("learnings_actifs"):
+        asyncio.create_task(_extraire_learnings(message, rep))
     return {"reply": rep, "steps": steps, "outils": outils_utilises,
             "audio": None,
             "voix": pers.get("voix", cfg.get("voix_defaut", VOICE_F)),
             "audio_auto": bool(cfg.get("audio_auto", True)),
             "persona": pers["nom"], "rpm_reel": POOL.rpm_reel(),
             "conv_id": cid, "image_note": image_note}
+
+
+# --- agents specialistes + learnings -----------------------------------------
+
+class AgentIn(BaseModel):
+    id: int = 0
+    nom: str = ""
+    emoji: str = "*"
+    specialite: str = ""
+    systeme: str = ""
+    outils: str = ""
+    voix: str = ""
+
+
+@app.get("/api/agents")
+async def agents_route() -> dict:
+    agents_seed()
+    return {"ok": True, "agents": agents_all(),
+            "compte": len(agents_all())}
+
+
+@app.post("/api/agents")
+async def agents_save(body: AgentIn) -> dict:
+    nom = (body.nom or "").strip()
+    if not nom or not body.systeme.strip():
+        raise HTTPException(400, "nom et systeme obligatoires")
+    con = _db()
+    try:
+        if body.id:
+            con.execute(
+                "UPDATE agents SET nom=?, emoji=?, specialite=?, systeme=?, "
+                "outils=?, voix=? WHERE id=?",
+                (nom[:80], (body.emoji or "*")[:4], body.specialite[:200],
+                 body.systeme, body.outils[:120], body.voix[:60], body.id))
+        else:
+            con.execute(
+                "INSERT INTO agents (nom, emoji, specialite, systeme, "
+                "outils, voix, auto) VALUES (?, ?, ?, ?, ?, ?, 0)",
+                (nom[:80], (body.emoji or "*")[:4], body.specialite[:200],
+                 body.systeme, body.outils[:120], body.voix[:60]))
+        con.commit()
+    except sqlite3.IntegrityError:
+        con.close()
+        raise HTTPException(400, "un agent porte deja ce nom")
+    con.close()
+    return {"ok": True, "agents": agents_all()}
+
+
+class AgentDelIn(BaseModel):
+    id: int
+
+
+@app.post("/api/agents/delete")
+async def agents_delete(body: AgentDelIn) -> dict:
+    con = _db()
+    con.execute("DELETE FROM agents WHERE id=?", (body.id,))
+    con.commit()
+    con.close()
+    return {"ok": True, "agents": agents_all()}
+
+
+class AgentGenIn(BaseModel):
+    besoin: str = ""
+
+
+@app.post("/api/agents/generate")
+async def agents_generate(body: AgentGenIn) -> dict:
+    try:
+        return await _generer_agent(body.besoin)
+    except Exception as exc:
+        raise HTTPException(502, f"creation d agent impossible : {exc}")
+
+
+@app.post("/api/agents/autobuild")
+async def agents_autobuild() -> dict:
+    agents_seed()
+    deja = {a["nom"].lower() for a in agents_all()}
+    recentes = " ".join(memoire_recentes(12)).lower()
+    learns = " ".join(l["insight"].lower() for l in learnings_top(12))
+    ctx = recentes + " " + learns
+    manques: list[str] = []
+    for theme, mots in [
+            ("video", ["video", "youtube", "montage", "tiktok"]),
+            ("finance", ["argent", "monetis", "revenu", "budget", "crypto"]),
+            ("sante", ["sport", "sante", "sommeil", "nutrition"]),
+            ("ecriture", ["article", "roman", "blog", "rediger", "post"]),
+            ("traduction", ["anglais", "traduction", "traduire"]),
+            ("pedagogie", ["cours", "apprendre", "etudier", "reviser"])]:
+        if any(m in ctx for m in mots):
+            manques.append(theme)
+    crees = []
+    for theme in manques[:2]:
+        nom_candidat = "Specialiste " + theme
+        if nom_candidat.lower() in deja:
+            continue
+        try:
+            r = await _generer_agent(
+                f"un agent specialiste {theme}, deduit de la memoire de "
+                "l utilisateur")
+            if r.get("ok"):
+                crees.append(r["nom"])
+        except Exception as exc:
+            log.warning("autobuild %s : %s", theme, exc)
+    return {"ok": True, "crees": crees, "detectes": manques}
+
+
+@app.get("/api/learnings")
+async def learnings_route() -> dict:
+    return {"ok": True, "learnings": learnings_top(40),
+            "compte": learnings_compte()}
+
+
+class LearningForgetIn(BaseModel):
+    id: int
+
+
+@app.post("/api/learnings/forget")
+async def learnings_forget(body: LearningForgetIn) -> dict:
+    con = _db()
+    con.execute("DELETE FROM learnings WHERE id=?", (body.id,))
+    con.commit()
+    con.close()
+    return {"ok": True}
 
 
 @app.post("/api/tts")
@@ -1980,6 +2359,9 @@ async def _passe_maitre(manuel: bool = False) -> dict:
              {"role": "user",
               "content": conscience_texte(2000) + "\n\nSouvenirs recents :\n"
               + "\n".join("- " + s for s in recentes)
+              + "\n\nCe que tu as appris de ton utilisateur :\n"
+              + "\n".join("- " + l["insight"]
+                           for l in learnings_top(12))
               + "\n\nTa reflexion de fond :"}],
             temperature=0.8, max_tokens=600, priorite="bulk")
     except RuntimeError as exc:
@@ -1988,6 +2370,9 @@ async def _passe_maitre(manuel: bool = False) -> dict:
         log.warning("passe maitre : %s", exc)
         return {"ok": False, "erreur": str(exc)[-200:]}
     memoire_add(rep, tiroir="maitre")
+    if config_get().get("learnings_actifs"):
+        asyncio.create_task(_extraire_learnings(
+            "passe maitre : consolide ce qui est durable", rep))
     return {"ok": True, "reflexion": rep, "model": model}
 
 
@@ -2022,6 +2407,42 @@ async def _boucle_maitre() -> None:
         except Exception as exc:
             log.warning("passe maitre : %s", exc)
         interval = max(5, int(cfg.get("maitre_interval", 30) or 30))
+        await asyncio.sleep(interval * 60)
+
+
+# --- cerveau central : boucle d'evolution ------------------------------------
+# Toutes les N minutes : renforce les apprentissages confirmes par la memoire
+# recente, puis de temps en temps se specialise (cree des agents manquants).
+
+async def _boucle_cerveau() -> None:
+    await asyncio.sleep(120)
+    cycles = 0
+    while True:
+        cfg = config_get()
+        if not cfg.get("cerveau_actif"):
+            await asyncio.sleep(60)
+            continue
+        cycles += 1
+        try:
+            con = _db()
+            rows = con.execute(
+                "SELECT insight FROM learnings ORDER BY score DESC, id DESC "
+                "LIMIT 15").fetchall()
+            con.close()
+            texte_memoire = " ".join(memoire_recentes(20)).lower()
+            for (insight,) in rows:
+                mots = [m for m in re.findall(r"[a-z]{5,}", _norm(insight))][:6]
+                if mots and sum(1 for m in mots if m in texte_memoire) >= 2:
+                    learning_add(insight, "cerveau")
+            if cycles % 3 == 0:
+                r = await _generer_agent(
+                    "un agent specialiste dont l utilisateur a besoin, "
+                    "deduit de la memoire et des apprentissages")
+                if r.get("ok"):
+                    log.info("cerveau : nouvel agent %s", r["nom"])
+        except Exception as exc:
+            log.warning("boucle cerveau : %s", exc)
+        interval = max(10, int(cfg.get("cerveau_interval", 20) or 20))
         await asyncio.sleep(interval * 60)
 
 
@@ -2275,3 +2696,5 @@ async def startup() -> None:
              n, {k: v["charge"] for k, v in outils.items()})
     asyncio.create_task(_arsenal_auto())
     asyncio.create_task(_boucle_maitre())
+    asyncio.create_task(_boucle_cerveau())
+    agents_seed()

@@ -89,6 +89,33 @@ Chaque concept cite sa source et ou il se trouve dans le code.
   automatique configurable (`audio_auto` + `tts_actif`), audiotheque remplie
   automatiquement.
 
+## 5ter. Cerveau central evolutif + agents specialistes (nouveau, TOTAL v2)
+
+- **Memoire d'apprentissage (learnings)** : table SQLite dediee. Apres CHAQUE
+  echange, l'IA extrait 0 a 3 connaissances durables sur l'utilisateur
+  (preferences, projets, contraintes) en tache de fond (priorite bulk, non
+  bloquant). Dedupliquees (insight unique), renforcees (score + 1) quand
+  elles reviennent. `GET /api/learnings`, `POST /api/learnings/forget`.
+- **Apprentissage applique** : les 10 apprentissages les plus forts sont
+  injetes dans le systeme de CHAQUE reponse du chat et de la passe maitre.
+  L'IA devient litteralement meilleure avec le temps.
+- **Agents specialistes** : table `agents` + 6 agents batis au premier
+  lancement (Codeur senior, Analyste, Redacteur, Chercheur, Stratege,
+  Architecte de soi). Chacun : systeme propre, outils autorises, voix
+  propre. Selectionnables dans le chat (menu sous la saisie), editables,
+  supprimables. `POST /api/agents/generate` : l'IA ecrit le cerveau d'un
+  nouvel agent a partir du besoin + profil + apprentissages + conscience
+  de code. La memoire d'un agent part dans le tiroir `agent:<id>`.
+- **Boucle cerveau central** (`_boucle_cerveau`, config `cerveau_actif`,
+  `cerveau_interval`) : toutes les N minutes, renforce les apprentissages
+  confirmes par la memoire recente, et tous les 3 cycles cree un agent
+  specialiste manquant deduit de la memoire (`POST /api/agents/autobuild`
+  pour le declencher a la main).
+- **Installateur unique** : TOTAL.bat detecte une installation existante
+  (mode MISE A JOUR : cles, memoire, sons, images, arsenal, versions
+  conserves, ancien noyau sauvegarde dans app/data/sauvegarde), refuse de
+  demarrer si le port 8000 est deja occupe. Plus besoin de patch.bat.
+
 ## 6. Persona dedie + profil (melanchon)
 
 - Wizard 6 champs (appel, qui, activite, passions, monetiser, humanite) ->
