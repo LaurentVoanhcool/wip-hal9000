@@ -27,6 +27,7 @@ speed/jarvix/tts/
 superman/api_keys.txt
 superman/venv/
 superman/text-generation-webui/
+superman/venv_ui/
 
 # TOTAL - version ultime
 TOTAL/app/api_keys.txt
