@@ -369,7 +369,11 @@ async function envoyer(){
     const duree = ((performance.now()-t0)/1000).toFixed(1);
     const etq = document.createElement("div");
     etq.className = "steps";
-    etq.textContent = r.steps.join(" -> ") + " · " + duree + " s · RPM reel " + r.rpm_reel;
+    let lbl = r.steps.join(" -> ") + " · " + duree + " s · RPM reel " + r.rpm_reel;
+    if(r.outils && r.outils.length){
+      lbl += " · outils : " + r.outils.map(o => o.outil + "/" + o.route).join(", ");
+    }
+    etq.textContent = lbl;
     const rep = bulle("elle", r.reply, etq);
     HIST.push({role:"user", content: msg});
     HIST.push({role:"assistant", content: r.reply});
