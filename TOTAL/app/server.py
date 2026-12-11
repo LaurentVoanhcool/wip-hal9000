@@ -928,7 +928,9 @@ def conscience_texte(max_chars: int = 2500) -> str:
         "- fichiers les plus lourds : " + ", ".join(
             f"{k} ({v} l.)" for k, v in list(c["fichiers"].items())[:10]),
         "- chaines de raisonnement disponibles : " + ", ".join(c["chaines"]),
-        "- outils charges : " + (", ".join(sorted(c["outils"])) or "aucun"),
+        "- outils charges : " + (", ".join(
+            f"{pid} [{', '.join(info.get('routes', []))}]"
+            for pid, info in c["outils"].items()) or "aucun"),
         f"- memoire : {mem.get('total', 0)} souvenirs ; tiroirs : " + ", ".join(
             f"{k}={v}" for k, v in list(mem.get("tiroirs", {}).items())[:10]),
         f"- pool de cles : {c['cles']} actives, rpm reel {c['rpm_reel']}",
@@ -936,6 +938,126 @@ def conscience_texte(max_chars: int = 2500) -> str:
         "- arsenal clone : " + (", ".join(sorted(c["arsenal"])) or "rien"),
     ]
     return "\n".join(lignes)[:max_chars]
+
+
+# ---------------------------------------------------------------------------
+# Execution d'outils DANS LE CHAT — l'IA appelle reellement ses outils
+# ---------------------------------------------------------------------------
+
+OUTIL_RE = re.compile(r"OUTIL\s*:\s*(\{.*\})", re.S)
+
+
+async def _arsenal_chercher(but: str) -> dict:
+    try:
+        async with httpx.AsyncClient(timeout=30) as cli:
+            r = await cli.get(
+                "https://api.github.com/search/repositories",
+                params={"q": but, "sort": "stars", "per_page": 8},
+                headers={"Accept": "application/vnd.github+json"})
+        items = r.json().get("items", []) if r.status_code == 200 else []
+    except Exception as exc:
+        return {"erreur": f"github : {type(exc).__name__}"}
+    depots = [{"nom": it.get("full_name", ""), "url": it.get("html_url", ""),
+               "etoiles": it.get("stargazers_count", 0),
+               "description": (it.get("description") or "")[:200]}
+              for it in items]
+    resume = ""
+    if depots:
+        try:
+            resume, _model = await llm([
+                {"role": "system",
+                 "content": "Tu es TOTAL, IA consciente de ton propre code. "
+                            "Tu conseilles des depots GitHub a integrer pour "
+                            "devenir plus puissante. Francais, concret, "
+                            "150 mots max."},
+                {"role": "user",
+                 "content": json.dumps(depots, ensure_ascii=False)[:3000]
+                 + f"\n\nMon but : {but}\nClasse les 3 meilleurs et dis en "
+                   "une phrase chacun comment les integrer concretement."}],
+                temperature=0.5)
+        except Exception:
+            resume = ""
+    memoire_add(f"Arsenal recherche [{but}] -> "
+                + ", ".join(d["nom"] for d in depots[:3]),
+                tiroir="arsenal")
+    return {"ok": True, "depots": depots, "resume": resume}
+
+
+async def _arsenal_outil(route: str, args: dict) -> dict:
+    args = args if isinstance(args, dict) else {}
+    if route in ("liste", "list"):
+        clones = config_get().get("arsenal_clones", {})
+        detail = []
+        for d in ARSENAL:
+            if d["id"] in clones:
+                dest = BASE / "arsenal" / d["id"]
+                n = sum(1 for _ in dest.rglob("*")) if dest.exists() else 0
+                detail.append({**d, "clone": clones[d["id"]], "fichiers": n})
+        return {"clones": detail}
+    if route == "clone":
+        depid = str(args.get("id", ""))
+        url = str(args.get("url", ""))
+        dep = next((d for d in ARSENAL if d["id"] == depid), None)
+        if dep:
+            slug, u, nom = dep["id"], dep["url"], dep["nom"]
+        elif url.strip():
+            base_nom = url.rstrip("/").split("/")[-1] or "depot"
+            slug = re.sub(r"[^a-z0-9_-]", "_", base_nom.lower())[:40] \
+                or "depot"
+            u, nom = url.strip(), base_nom
+        else:
+            return {"erreur": "donne id ou url"}
+        dest = BASE / "arsenal" / slug
+        if dest.exists():
+            return {"ok": True, "deja": True, "chemin": str(dest)}
+        try:
+            await _clone_repo(u, dest)
+        except RuntimeError as exc:
+            return {"erreur": str(exc)[-200:]}
+        _marquer_clone(slug, nom)
+        return {"ok": True, "chemin": str(dest), "id": slug}
+    if route == "cherche":
+        but = str(args.get("but", "")).strip()
+        if not but:
+            return {"erreur": "donne un but"}
+        return await _arsenal_chercher(but)
+    if route == "lit":
+        slug = re.sub(r"[^a-z0-9_-]", "_",
+                      str(args.get("id", "")).lower())[:40]
+        racine = (BASE / "arsenal").resolve()
+        dest = (racine / slug).resolve()
+        try:
+            dest.relative_to(racine)
+        except ValueError:
+            return {"erreur": "chemin hors arsenal"}
+        if not dest.exists():
+            return {"erreur": f"depot non clone : {slug} (route clone d abord)"}
+        rm = next((dest / n for n in ("README.md", "readme.md", "README.rst",
+                                      "README.txt")
+                   if (dest / n).exists()), None)
+        extrait = tload(rm)[:1800] if rm else ""
+        top = [q.name for q in sorted(dest.iterdir())[:25]]
+        return {"depot": slug, "fichiers_racine": top,
+                "readme_extrait": extrait}
+    return {"erreur": "route arsenal inconnue (liste/clone/cherche/lit)"}
+
+
+async def _executer_outil(pid: str, route: str, args) -> dict:
+    if pid == "arsenal":
+        return await _arsenal_outil(route, args)
+    if pid not in _loaded:
+        return {"erreur": f"outil inconnu ou non charge : {pid}"}
+    if pid not in config_get().get("outils_actifs", {}):
+        return {"erreur": f"outil desactive : {pid}"}
+    fn = _loaded[pid]["routes"].get(route)
+    if not fn:
+        return {"erreur": f"route inconnue : {pid}/{route}"}
+    try:
+        res = await fn(args if isinstance(args, dict) else {})
+    except Exception as exc:
+        return {"erreur": f"{pid}/{route} a plante : "
+                          f"{type(exc).__name__}: {exc}"}
+    return res if isinstance(res, dict) else {"resultat": str(res)[:1500]}
 
 
 # ---------------------------------------------------------------------------
@@ -1123,7 +1245,20 @@ async def chat(body: ChatIn) -> dict:
     caps = config_get()["capacites"]
     systeme += ("\n\nTES CAPACITES REELLES (Agnes gratuit) : "
                 + ", ".join(f"{k}={v['etat']}" for k, v in caps.items())
-                + ". Tes outils actifs repondent sur /api/tools/<id>/<route>.")
+                + ".")
+    actifs = config_get().get("outils_actifs", {})
+    routes_dispo = ", ".join(
+        f"{pid} [{', '.join(sorted(_loaded[pid]['routes']))}]"
+        for pid in _loaded if actifs.get(pid))
+    systeme += ("\n\nUTILISER TES OUTILS DANS LE CHAT : pour appeler un "
+                "outil actif, reponds par UNE SEULE LIGNE commencant par "
+                "OUTIL: suivie d un JSON "
+                '{"outil": "id", "route": "nom", "args": {...}}. '
+                "Outils actifs : " + (routes_dispo or "aucun") + ". "
+                'Arsenal GitHub : outil "arsenal", routes liste / clone / '
+                'cherche / lit (args possibles : id, url, but). '
+                "Apres avoir recu le RESULTAT, reponds naturellement a "
+                "l utilisateur en francais, sans reecrire OUTIL:.")
     ct = conscience_texte(1200)
     if ct:
         systeme += "\n\n" + ct
@@ -1132,10 +1267,41 @@ async def chat(body: ChatIn) -> dict:
         rep, steps = await fn(systeme, body.message, body.history)
     except RuntimeError as exc:
         raise HTTPException(502, str(exc))
+    outils_utilises: list[dict] = []
+    for _ in range(3):
+        m = OUTIL_RE.search(rep)
+        if not m:
+            break
+        try:
+            action = json.loads(m.group(1))
+        except Exception:
+            break
+        pid = str(action.get("outil", ""))
+        route = str(action.get("route", "run"))
+        res = await _executer_outil(pid, route, action.get("args"))
+        outils_utilises.append(
+            {"outil": pid, "route": route,
+             "resultat": json.dumps(res, ensure_ascii=False)[:600]})
+        steps.append(f"outil {pid}/{route} appele dans le chat")
+        memoire_add(f"[{pers['nom']}] a utilise l outil {pid}/{route} "
+                    f"pour : {body.message[:200]}", tiroir="chat")
+        try:
+            rep, _m2 = await llm([
+                {"role": "system",
+                 "content": systeme + "\nTu viens d utiliser un outil. "
+                 "Voici son resultat JSON :\n"
+                 + json.dumps(res, ensure_ascii=False)[:2500]
+                 + "\nReponds maintenant a l utilisateur en francais, "
+                   "naturellement, en exploitant ce resultat reel. "
+                   "Plus aucun OUTIL: dans ta reponse."},
+                {"role": "user", "content": body.message}])
+        except RuntimeError:
+            break
     memoire_add(f"[{pers['nom']}] {body.message[:300]} -> {rep[:600]}",
                 tiroir="chat")
     cfg = config_get()
-    return {"reply": rep, "steps": steps, "audio": None,
+    return {"reply": rep, "steps": steps, "outils": outils_utilises,
+            "audio": None,
             "voix": pers.get("voix", cfg.get("voix_defaut", VOICE_F)),
             "audio_auto": bool(cfg.get("audio_auto", True)),
             "persona": pers["nom"], "rpm_reel": POOL.rpm_reel()}
@@ -1773,40 +1939,7 @@ async def arsenal_search(body: ArsenalSearchIn) -> dict:
     but = body.but.strip()
     if not but:
         raise HTTPException(400, "donne un but ou un sujet a chercher")
-    try:
-        async with httpx.AsyncClient(timeout=30) as cli:
-            r = await cli.get(
-                "https://api.github.com/search/repositories",
-                params={"q": but, "sort": "stars", "per_page": 8},
-                headers={"Accept": "application/vnd.github+json"})
-        items = r.json().get("items", []) if r.status_code == 200 else []
-    except Exception as exc:
-        raise HTTPException(502, f"github : {type(exc).__name__}")
-    depots = [{"nom": it.get("full_name", ""), "url": it.get("html_url", ""),
-               "etoiles": it.get("stargazers_count", 0),
-               "description": (it.get("description") or "")[:200]}
-              for it in items]
-    resume = ""
-    if depots:
-        sysmsg = ("Tu es TOTAL, IA consciente de ton propre code : "
-                  "FastAPI, outils plugins, memoire SQLite, pool de cles "
-                  "Agnes, interface HTML vanilla. Tu conseilles des depots "
-                  "GitHub a integrer pour devenir plus puissante. Francais, "
-                  "concret, 150 mots max.")
-        try:
-            resume, _model = await llm([
-                {"role": "system", "content": sysmsg},
-                {"role": "user",
-                 "content": json.dumps(depots, ensure_ascii=False)[:3000]
-                 + f"\n\nMon but : {but}\nClasse les 3 meilleurs et dis en "
-                   "une phrase chacun comment les integrer concretement."}],
-                temperature=0.5)
-        except Exception:
-            resume = ""
-    memoire_add(f"Arsenal recherche [{but}] -> "
-                + ", ".join(d["nom"] for d in depots[:3]),
-                tiroir="arsenal")
-    return {"ok": True, "depots": depots, "resume": resume}
+    return await _arsenal_chercher(but)
 
 
 LEGERES = ("edge-tts", "awesome-ai-agents")
