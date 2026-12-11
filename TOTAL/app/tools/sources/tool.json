@@ -1,0 +1,11 @@
+{
+  "id": "sources",
+  "nom": "Sources",
+  "emoji": "🔎",
+  "description": "Interroge Wikipedia FR et Hacker News en parallele pour une question, avec resume IA.",
+  "version": "1.0",
+  "route": "run",
+  "test": {
+    "question": "intelligence artificielle"
+  }
+}
