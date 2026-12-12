@@ -1,0 +1,97 @@
+# VOANH 2027 — MEMOIRE DU PROJET MAITRE
+
+> Ce fichier est la memoire officielle du projet. Toute decision, toute
+> lecon, toute reference y est consignee. Il est mis a jour a chaque etape.
+> Derniere mise a jour : creation du projet (phase TEMPLATE).
+
+## 1. Identite
+
+- **Nom** : Laurent Vo Anh 2027 — Multi Modal AI Chat Bot CMS
+- **Identifiant technique** : `voanh2027`
+- **Statut** : PROJET MAITRE (remplace TOTAL / wip-hal9000 comme base de travail)
+- **Proprietaire** : Laurent (Windows 10, Python 3.14, Laragon, port 2027)
+- **Delivrance** : PR GitHub que Laurent fusionne lui-meme.
+
+## 2. Lecons gravées dans le marbre (heritees de wip-hal9000)
+
+1. **Une fonctionnalite n'existe que si Laurent l'a utilisee et validee.**
+   Un test automatique vert n'est pas une definition de « marche ».
+2. **Petites boucles** : un fichier -> validation Laurent -> fichier suivant.
+   Jamais de PR de 2800 lignes.
+3. **Ne JAMAIS merger avant confirmation explicite du developpeur.**
+   (4 fusions prematurees dans l'ancien projet.)
+4. **Design AVANT code** : Laurent valide la maquette visuelle, ensuite
+   seulement on code les branches logiques.
+5. **Windows est l'environnement reel** : encodage UTF-8 explicite partout,
+   CRLF pour les .bat, ASCII pur dans les payloads, port deja occupe a gerer.
+6. **Les cles API ne sont JAMAIS dans le depot.** `data/secrets.json` local
+   ou variables d'environnement. Laurent les saisit.
+
+## 3. Langage visuel (d'apres les 3 images de reference de Laurent)
+
+- **Image 1 (dashboard neon)** : panneaux sombres aux bordures lumineuses,
+  jauges circulaires, barres de progression degradees, multi-panneaux.
+- **Image 2 (HUD cyberpunk)** : fond noir profond, accents cyan (#00e5ff)
+  et rouge (#ff2d40), cercles concentriques, reticules, graphiques fins,
+  typographie monospace. -> langage principal retenu (facon HAL 9000).
+- **Image 3 (landing ARIIA)** : structure produit : hero + panneaux de
+  fonctions + panneau terminal + panneau chat + roadmap. Inspire la
+  page d'accueil et la hierarchie de l'UI.
+
+## 4. Templates de reference trouves (meme niveau d'exigence)
+
+| Reference | URL | Ce qu'on en retient |
+|---|---|---|
+| LobeChat | github.com/lobehub/lobe-chat | Le chat IA le plus poli : sidebar, panneau droit, animations sobres |
+| Open WebUI | github.com/open-webui/open-webui | Pragmatisme : chat + fichiers + config complete |
+| Cybercore CSS | github.com/sebyx07/cybercore-css | Panneaux a coins coupes + brackets HUD, neon pur CSS |
+| hud-cyber-theme | github.com/spiritclawd/hud-cyber-theme | Palette cockpit : fond indigo profond + cyan electrique + typographie mono |
+| Cyber Terminal UI Kit | kerembolek.itch.io/cyber-terminal-ui-kit | Terminal sci-fi sans dependance, HTML/CSS/JS purs |
+
+## 5. Decisions d'architecture (figees)
+
+- Backend : Python 3.10+ / FastAPI / Uvicorn, port **2027**.
+- Frontend : HTML + JS vanilla + CSS custom (pas de framework lourd).
+- DB : SQLite `./data/voanh2027.db` + `data/versions/` + `data/cms/blocks/`.
+- Memoire : tiroirs SQLite (categories) + recherche hybride BM25
+  (vectorielle optionnelle si sentence-transformers present).
+- Voix : TTS SAPI Windows offline (pyttsx3 en repli), STT Whisper
+  (optionnel, fallback texte).
+- Pool Agnes : round-robin + cooldown 429 + eviction 401/403 + RPM reel
+  + probing des 6 capacites (txt2txt, txt2code, code2code, code2txt,
+  txt2img, img2txt).
+- 3 agents maitres (IA, Utilisateur, Relation) + 4 auxiliaires
+  (Memoire, Code, Voix, Image). Prompts editables dans `config/prompts/`.
+- 7 moteurs : claude-style, react, reflexion, tree-of-thought,
+  planner-executor, critic-oracle, experimental-multi.
+- CMS : blocs actifs valides (AST + RestrictedPython), hooks
+  on_message / on_tool_call / on_memory_write / on_render.
+- « Questionner partout » : icone « Ameliorer » sur chaque element d'UI,
+  endpoint `/api/improvise`.
+- Bulk : txt / code / img / img2txt avec progression et annulation.
+
+## 6. Journal des etapes
+
+| Etape | Statut | Contenu |
+|---|---|---|
+| 0. Analyse des 3 images + recherche templates | FAIT | voir sections 3 et 4 |
+| 1. Template UI (`install/ui/template.html`) | A VALIDER PAR LAURENT | maquette complete, donnees fictives |
+| 2. voanh2027.bat + install.ps1 + requirements | LIVRES avec le template | points d'entree |
+| 3. core/ (db, config, main, routes) | A VENIR | apres validation du template |
+| 4. api/agnes_pool.py + probes | A VENIR | |
+| 5. memory/ | A VENIR | |
+| 6. agents/ | A VENIR | |
+| 7. engines/ (7 moteurs) | A VENIR | |
+| 8. cms/ + plugins/ | A VENIR | |
+| 9. voice/ | A VENIR | |
+| 10. UI branchee sur le backend | A VENIR | |
+| 11. config/prompts/* | A VENIR | |
+| 12. tests/ | A VENIR | |
+
+## 7. Rappels de livraison
+
+- Livrer via branche `vibe/voanh2027-*-876f70` + PR brouillon.
+- Le depot heberge le projet dans `voanh2027/` (sous-dossier). Si Laurent
+  cree un depot dedie `voanh2027`, ce dossier en deviendra la racine.
+- Le .bat telecharge `install/` depuis GitHub et reste idempotent
+  (re-run = mise a jour, logs dans `./logs/install.log`).
