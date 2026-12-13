@@ -36,3 +36,9 @@ TOTAL/app/tts/
 TOTAL/app/images/
 TOTAL/app/arsenal/
 TOTAL/app/vendor/
+
+# voanh2027 : donnees locales (jamais dans le depot)
+voanh2027/data/
+voanh2027/logs/
+voanh2027/.venv/
+voanh2027/install/**/__pycache__/

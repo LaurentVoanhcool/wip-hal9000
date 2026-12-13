@@ -31,6 +31,14 @@ Le systeme fonctionne sans eux, avec des replis :
 | `faster-whisper` (STT) | saisie texte (micro desactive proprement) |
 | SAPI Windows (TTS) | `pyttsx3` (inclu) puis silence propre |
 
+## Etat (phase 2 : code source livre)
+
+Tout le code source est livre : noyau, pool Agnes, memoire en tiroirs,
+3 agents maitres + 4 auxiliaires, 7 moteurs, CMS + plugins, voix,
+UI branchee, config, prompts, 22 tests unitaires (PASS) et 24/24 routes
+testees en live. Utilise `voanh2027.bat` chez toi, colle tes cles dans
+Config > Cles Agnes, et teste reellement le chat.
+
 ## Securite
 
 - Aucune cle API dans le depot : `data/secrets.json` (local) ou variables

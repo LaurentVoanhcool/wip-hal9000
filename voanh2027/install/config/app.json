@@ -1,0 +1,7 @@
+{
+  "port": 2027,
+  "theme": "hal-sombre",
+  "langue": "fr",
+  "tts_auto": false,
+  "radio_attente": true
+}

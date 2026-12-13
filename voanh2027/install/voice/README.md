@@ -1,1 +1,3 @@
-# Module voice — code source a venir APRES validation du template UI.
+# voice
+
+Module code et livre (voir ../ARBORESCENCE.md pour le detail des fichiers).
