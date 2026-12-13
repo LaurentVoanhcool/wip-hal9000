@@ -1,0 +1,6 @@
+{
+  "actif": "critic-oracle",
+  "actifs": ["claude-style", "react", "reflexion", "tree-of-thought",
+             "planner-executor", "critic-oracle", "experimental-multi"],
+  "note": "l'utilisateur choisit le moteur dans le chat ou ici."
+}

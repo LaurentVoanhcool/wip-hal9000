@@ -1,1 +1,3 @@
-# Module core — code source a venir APRES validation du template UI.
+# core
+
+Module code et livre (voir ../ARBORESCENCE.md pour le detail des fichiers).

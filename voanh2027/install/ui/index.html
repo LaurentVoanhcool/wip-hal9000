@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOANH 2027 — template v1</title>
+<style>
+/* ==========================================================================
+   VOANH 2027 — TEMPLATE UI v1 (maquette visuelle, donnees fictives)
+   Langage : HUD sombre cyan/rouge, facon HAL 9000 (cf. images de reference)
+   - fond noir profond + grille fine + lueur radiale
+   - panneaux a brackets (coins HUD), bordures cyan translucides
+   - accents : cyan electrique #00e5ff, rouge alerte #ff2d40
+   - typographie : Segoe UI (texte) + Consolas (donnees HUD)
+   Tout est autone : aucun CDN, aucune dependance.
+   ========================================================================== */
+:root{
+  --bg:#04070c; --bg2:#070c14; --panel:rgba(9,16,26,.88);
+  --line:rgba(0,229,255,.16); --line-strong:rgba(0,229,255,.38);
+  --cyan:#00e5ff; --cyan-soft:rgba(0,229,255,.10);
+  --red:#ff2d40; --red-soft:rgba(255,45,64,.12);
+  --txt:#d7e6f0; --muted:#6c8496; --ok:#3ddc84;
+  --mono:"Consolas","Cascadia Mono",ui-monospace,monospace;
+  --sans:"Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:var(--sans);color:var(--txt);background:var(--bg);
+  background-image:
+    radial-gradient(1100px 500px at 70% -10%,rgba(0,229,255,.07),transparent 60%),
+    radial-gradient(800px 400px at 10% 110%,rgba(255,45,64,.05),transparent 60%),
+    linear-gradient(rgba(0,229,255,.028) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,229,255,.028) 1px,transparent 1px);
+  background-size:auto,auto,44px 44px,44px 44px;
+  overflow:hidden;
+}
+::selection{background:rgba(0,229,255,.25)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:rgba(0,229,255,.18);border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- panneaux HUD (coins brackets) ---------- */
+.hud{
+  position:relative;background:var(--panel);border:1px solid var(--line);
+  backdrop-filter:blur(6px);
+}
+.hud::before,.hud::after{
+  content:"";position:absolute;width:14px;height:14px;pointer-events:none;
+}
+.hud::before{top:-1px;left:-1px;border-top:2px solid var(--line-strong);border-left:2px solid var(--line-strong)}
+.hud::after{bottom:-1px;right:-1px;border-bottom:2px solid var(--line-strong);border-right:2px solid var(--line-strong)}
+.hud-red::before{border-color:rgba(255,45,64,.5)}
+.hud-red::after{border-color:rgba(255,45,64,.5)}
+
+/* ---------- header ---------- */
+#topbar{
+  height:52px;display:flex;align-items:center;gap:14px;padding:0 16px;
+  border-bottom:1px solid var(--line);background:var(--bg2);
+}
+#logo{display:flex;align-items:center;gap:10px}
+#logo .mark{
+  width:26px;height:26px;border-radius:50%;border:2px solid var(--red);
+  display:grid;place-items:center;animation:pulse 2.6s infinite;
+}
+#logo .mark i{width:8px;height:8px;border-radius:50%;background:var(--red);display:block}
+@keyframes pulse{0%,100%{box-shadow:0 0 4px rgba(255,45,64,.5)}50%{box-shadow:0 0 14px rgba(255,45,64,.9)}}
+#logo b{font-family:var(--mono);letter-spacing:3px;font-size:15px}
+#logo small{color:var(--muted);font-size:11px;display:block;letter-spacing:1px}
+#topbar .spacer{flex:1}
+.chip{
+  font-family:var(--mono);font-size:11px;color:var(--cyan);
+  border:1px solid var(--line);padding:4px 10px;display:inline-flex;gap:6px;align-items:center;
+  background:var(--cyan-soft);letter-spacing:.5px;
+}
+.chip .dot{width:7px;height:7px;border-radius:50%;background:var(--ok);display:inline-block}
+.chip.warn .dot{background:var(--red)}
+
+/* ---------- bandeau template ---------- */
+#banniere{
+  text-align:center;font-family:var(--mono);font-size:11px;letter-spacing:1px;
+  color:var(--red);background:var(--red-soft);border-bottom:1px solid rgba(255,45,64,.25);
+  padding:5px;
+}
+
+/* ---------- layout ---------- */
+/* layout global : colonne flex -> plus de hauteur magique, #app prend tout le reste */
+body{display:flex;flex-direction:column}
+#app{display:grid;grid-template-columns:212px 1fr 300px;flex:1;min-height:0}
+#side{border-right:1px solid var(--line);background:var(--bg2);display:flex;flex-direction:column;padding:10px 8px;gap:2px}
+.nav{
+  display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer;
+  background:none;border:none;color:var(--muted);font-family:var(--sans);font-size:13px;
+  padding:10px 12px;border-left:2px solid transparent;transition:.15s;
+}
+.nav .ic{width:18px;text-align:center;font-size:14px}
+.nav:hover{color:var(--txt);background:rgba(0,229,255,.05)}
+.nav.on{color:var(--cyan);border-left-color:var(--cyan);background:var(--cyan-soft)}
+#side .foot{margin-top:auto;font-family:var(--mono);font-size:10px;color:var(--muted);padding:8px 12px;line-height:1.7}
+
+/* ---------- colonne centrale ---------- */
+#centre{display:flex;flex-direction:column;min-width:0;min-height:0}
+/* les vues secondaires defilent elles-memes ; la vue chat gere son propre layout */
+#vues{flex:1;min-height:0;overflow:hidden;position:relative}
+.vue{display:none;height:100%;overflow-y:auto;padding:18px;animation:fade .18s ease}
+.vue.on{display:block}
+#v-chat.on{display:flex;flex-direction:column;overflow:hidden;padding:0}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* ---------- chat ---------- */
+#fil-scroll{flex:1;min-height:0;overflow-y:auto;padding:14px 18px 8px}
+#fil{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.bulle{max-width:82%;padding:12px 14px;font-size:13.5px;line-height:1.65}
+.bulle.user{align-self:flex-end;border:1px solid rgba(0,229,255,.35);background:var(--cyan-soft)}
+.bulle.ia{align-self:stretch;border:1px solid var(--line);background:var(--panel)}
+.bulle .meta{
+  display:flex;gap:8px;align-items:center;font-family:var(--mono);font-size:10px;
+  color:var(--muted);margin-bottom:6px;letter-spacing:.5px;
+}
+.badge{border:1px solid var(--line);padding:1px 7px;color:var(--cyan);font-family:var(--mono);font-size:10px}
+.badge.red{color:var(--red);border-color:rgba(255,45,64,.35)}
+.bulle .actions{margin-top:8px;display:flex;gap:6px}
+.btn{
+  cursor:pointer;font-family:var(--mono);font-size:11px;color:var(--txt);
+  background:transparent;border:1px solid var(--line);padding:5px 10px;transition:.15s;letter-spacing:.5px;
+}
+.btn:hover{border-color:var(--line-strong);color:var(--cyan);background:var(--cyan-soft)}
+.btn-acc{color:#031014;background:var(--cyan);border-color:var(--cyan);font-weight:600}
+.btn-acc:hover{background:#33ecff;color:#031014}
+.btn-red{color:var(--red);border-color:rgba(255,45,64,.4)}
+.btn-red:hover{background:var(--red-soft);color:var(--red)}
+
+/* moteur : chips selectionnables (bandeau fixe en haut du chat) */
+#moteurs{flex-shrink:0;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:12px 18px 4px}
+.mchip{
+  cursor:pointer;font-family:var(--mono);font-size:11px;color:var(--muted);
+  border:1px solid var(--line);padding:5px 11px;transition:.15s;letter-spacing:.5px;
+}
+.mchip:hover{color:var(--txt)}
+.mchip.on{color:var(--cyan);border-color:var(--cyan);background:var(--cyan-soft)}
+
+/* zone de saisie : EPILEE en bas, jamais dans le defilement */
+#saisie-zone{flex-shrink:0;padding:12px 18px;border-top:1px solid var(--line);background:var(--bg2)}
+#saisie-box{max-width:860px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+#saisie{
+  flex:1;resize:none;background:rgba(4,10,16,.9);border:1px solid var(--line);
+  color:var(--txt);font-family:var(--sans);font-size:13.5px;padding:11px 13px;outline:none;min-height:44px;max-height:140px;
+}
+#saisie:focus{border-color:var(--line-strong);box-shadow:0 0 0 1px rgba(0,229,255,.15)}
+#outils-ligne{max-width:860px;margin:8px auto 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#outils-ligne .sep{flex:1}
+
+/* ---------- panneau droit ---------- */
+#droit{border-left:1px solid var(--line);background:var(--bg2);overflow-y:auto;padding:14px 12px;display:flex;flex-direction:column;gap:14px}
+.titre-pan{
+  font-family:var(--mono);font-size:10px;letter-spacing:2px;color:var(--muted);
+  text-transform:uppercase;margin-bottom:8px;display:flex;justify-content:space-between;
+}
+.titre-pan b{color:var(--cyan)}
+#oeil-zone{display:grid;place-items:center;padding:6px 0 2px}
+.gauge{margin:6px 0 10px}
+.gauge .lbl{display:flex;justify-content:space-between;font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:4px}
+.gauge .bar{height:5px;background:rgba(255,255,255,.05);position:relative;overflow:hidden}
+.gauge .bar i{position:absolute;inset:0;transform-origin:left;background:linear-gradient(90deg,var(--cyan),rgba(0,229,255,.35))}
+.gauge.red .bar i{background:linear-gradient(90deg,var(--red),rgba(255,45,64,.4))}
+.tiroir{display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:7px 9px;border:1px solid transparent;border-bottom:1px solid rgba(255,255,255,.04)}
+.tiroir:hover{border-color:var(--line);background:var(--cyan-soft)}
+.tiroir .n{font-family:var(--mono);color:var(--cyan);font-size:11px}
+.carte-mini{font-size:12px;line-height:1.6;color:var(--muted)}
+.carte-mini b{color:var(--txt)}
+
+/* ---------- vues secondaires (maquettes) ---------- */
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;max-width:1050px}
+.carte{padding:14px}
+.carte h3{font-size:13px;letter-spacing:.5px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.carte p{font-size:12px;color:var(--muted);line-height:1.6}
+.terminal{
+  font-family:var(--mono);font-size:12px;background:rgba(2,6,10,.9);border:1px solid var(--line);
+  padding:12px;line-height:1.8;color:var(--cyan);white-space:pre-wrap;
+}
+.terminal .r{color:var(--red)}
+.terminal .m{color:var(--muted)}
+
+/* ---------- modal "Ameliorer" ---------- */
+#modal-fond{position:fixed;inset:0;background:rgba(2,5,9,.7);display:none;place-items:center;z-index:50;backdrop-filter:blur(3px)}
+#modal-fond.on{display:grid}
+#modal{width:min(640px,94vw);padding:0}
+#modal .m-tete{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;font-family:var(--mono);font-size:11px;letter-spacing:1px;color:var(--cyan)}
+#modal .m-corps{padding:14px 16px;font-size:13px;line-height:1.7}
+#modal .m-pied{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
+
+@media (max-width:1000px){
+  #app{grid-template-columns:1fr}
+  #side{flex-direction:row;overflow-x:auto;border-right:none;border-bottom:1px solid var(--line)}
+  #droit{display:none}
+}
+</style>
+</head>
+<body>
+
+<div id="banniere">VOANH 2027 — MULTI MODAL AI CHAT BOT CMS — EN LIGNE</div>
+<header id="topbar">
+  <div id="logo">
+    <span class="mark"><i></i></span>
+    <div><b>VOANH 2027</b><small>MULTI MODAL AI CHAT BOT CMS</small></div>
+  </div>
+  <span class="spacer"></span>
+  <span class="chip"><span class="dot"></span> AGNES 10 CLES</span>
+  <span class="chip"><span class="dot"></span> RPM 42</span>
+  <span class="chip warn"><span class="dot"></span> 1 COOLDOWN</span>
+  <span class="chip">PORT 2027</span>
+</header>
+
+<div id="app">
+  <!-- ======================= SIDEBAR ======================= -->
+  <nav id="side">
+    <button class="nav on" data-v="chat"><span class="ic">&#9679;</span> Chat</button>
+    <button class="nav" data-v="agents"><span class="ic">&#9673;</span> Agents</button>
+    <button class="nav" data-v="memoire"><span class="ic">&#9678;</span> Memoire</button>
+    <button class="nav" data-v="cms"><span class="ic">&#9635;</span> CMS</button>
+    <button class="nav" data-v="bulk"><span class="ic">&#9654;</span> Bulk</button>
+    <button class="nav" data-v="config"><span class="ic">&#9881;</span> Config</button>
+    <button class="nav" data-v="versions"><span class="ic">&#8635;</span> Versions</button>
+    <div class="foot">
+      session : laurent<br>
+      moteur : critic-oracle<br>
+      uptime : 00:42:17
+    </div>
+  </nav>
+
+  <!-- ======================= CENTRE ======================= -->
+  <main id="centre">
+
+    <!-- ===== VUE CHAT ===== -->
+    <section class="vue on" id="v-chat">
+      <div id="moteurs">
+        <span class="mchip" data-m="claude-style">claude-style</span>
+        <span class="mchip" data-m="react">react</span>
+        <span class="mchip" data-m="reflexion">reflexion</span>
+        <span class="mchip on" data-m="critic-oracle">critic-oracle</span>
+        <span class="mchip" data-m="tree-of-thought">tree-of-thought</span>
+        <span class="mchip" data-m="planner-executor">planner-executor</span>
+        <span class="mchip" data-m="experimental-multi">experimental-multi</span>
+      </div>
+
+      <div id="convs-bar" style="flex-shrink:0;padding:0 18px 6px"></div>
+
+      <div id="fil-scroll">
+      <div id="fil">
+        <div class="bulle user">
+          <div class="meta"><span>LAURENT</span><span>14:02</span></div>
+          Analyse ce PDF et dis-moi les 3 risques principaux pour 2027.
+        </div>
+
+        <div class="bulle ia hud">
+          <div class="meta">
+            <span>AGENT RELATION</span>
+            <span class="badge">tiroir : utilisateur</span>
+            <span class="badge">tiroir : code</span>
+            <span class="badge">moteur : critic-oracle</span>
+            <span class="badge red">2.4 s</span>
+          </div>
+          J'ai lu le document (12 pages). Les trois risques majeurs sont :
+          <br><br><b>1. Concentration de dependance</b> — un seul fournisseur
+          de modele porte 80 % de la charge, sans repli configure.
+          <br><b>2. Reglementaire</b> — l'IA Act impose une trace des
+          decisions automatisees a partir de 2027.
+          <br><b>3. Technique</b> — le stockage vectoriel n'a pas de sauvegarde
+          chiffree ; perte possible en cas de crash disque.
+          <div class="actions">
+            <button class="btn" onclick="ouvrirModal('reponse IA - risques 2027')">&#128172; Ameliorer</button>
+            <button class="btn">&#128266; Ecouter</button>
+            <button class="btn">&#8635; Regenerer</button>
+          </div>
+        </div>
+
+        <div class="bulle ia hud">
+          <div class="meta">
+            <span>AGENT IMAGE</span>
+            <span class="badge">txt2img</span>
+            <span class="badge red">generation bulk x4</span>
+          </div>
+          <div class="terminal">[bulk img] job 7f2a  <span class="m">progression</span>  <span class="r">75%</span>
+> illustration_2027_risque_01.png ... OK
+> illustration_2027_risque_02.png ... OK
+> illustration_2027_risque_03.png ... OK
+> illustration_2027_risque_04.png ... <span class="r">en cours</span></div>
+          <div class="actions">
+            <button class="btn" onclick="ouvrirModal('bloc bulk image')">&#128172; Ameliorer</button>
+            <button class="btn">Ouvrir le dossier</button>
+          </div>
+        </div>
+      </div>
+      </div><!-- /fil-scroll -->
+
+      <!-- saisie (epilee en bas de la vue chat, hors du defilement) -->
+      <div id="saisie-zone">
+        <div id="saisie-box">
+          <button class="btn" title="Micro (STT)">&#127908;</button>
+          <textarea id="saisie" rows="1" placeholder="Ecris a VOANH 2027... (Enter pour envoyer, Shift+Enter = nouvelle ligne)"></textarea>
+          <button class="btn" title="Joindre un fichier">&#128206;</button>
+          <button class="btn btn-acc">Envoyer</button>
+        </div>
+        <div id="outils-ligne">
+          <button class="btn" onclick="ouvrirModal('option : mains libres')">&#127908; Mains libres</button>
+          <button class="btn" onclick="ouvrirModal('option : radio d attente')">&#127911; Radio d'attente</button>
+          <button class="btn" onclick="ouvrirModal('option : mode bulk')">&#9654; Mode bulk</button>
+          <span class="sep"></span>
+          <button class="btn" onclick="ouvrirModal('zone de saisie')">&#128172; Ameliorer cette saisie</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== VUES SECONDAIRES (maquettes) ===== -->
+    <section class="vue" id="v-agents">
+      <div class="grille">
+        <div class="carte hud">
+          <h3>&#9673; Agent maitre IA <span class="badge">auto-amelioration</span></h3>
+          <p>Lit son propre code, propose des patchs valides par AST, archive
+             chaque version. <b>Jamais d'application sans ta validation.</b></p>
+          <div class="actions" style="margin-top:8px">
+            <button class="btn" onclick="ouvrirModal('agent maitre IA')">&#128172; Ameliorer</button>
+            <button class="btn">Lancer un cycle</button>
+          </div>
+        </div>
+        <div class="carte hud">
+          <h3>&#9673; Agent maitre utilisateur</h3>
+          <p>Profil, sessions, permissions, journal d'audit de toutes les
+             actions sensibles.</p>
+          <div class="actions" style="margin-top:8px">
+            <button class="btn" onclick="ouvrirModal('agent maitre utilisateur')">&#128172; Ameliorer</button>
+            <button class="btn">Voir l'audit</button>
+          </div>
+        </div>
+        <div class="carte hud">
+          <h3>&#9673; Agent maitre relation</h3>
+          <p>Combine plusieurs moteurs, score les candidats, fusionne la
+             meilleure reponse possible.</p>
+          <div class="actions" style="margin-top:8px">
+            <button class="btn" onclick="ouvrirModal('agent relation')">&#128172; Ameliorer</button>
+            <button class="btn">Demander</button>
+          </div>
+        </div>
+        <div class="carte hud">
+          <h3>&#9702; Agent memoire</h3>
+          <p>Resume, indexe, range dans les tiroirs.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('agent memoire')">&#128172; Ameliorer</button></div>
+        </div>
+        <div class="carte hud">
+          <h3>&#9702; Agent code</h3>
+          <p>Gere les blocs actifs du CMS.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('agent code')">&#128172; Ameliorer</button></div>
+        </div>
+        <div class="carte hud">
+          <h3>&#9702; Agent voix &#183; &#9702; Agent image</h3>
+          <p>TTS/STT et generation d'images en serie.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('agents voix et image')">&#128172; Ameliorer</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vue" id="v-memoire">
+      <div class="grille">
+        <div class="carte hud" style="grid-column:1/-1">
+          <h3>&#9678; Recherche hybride <span class="badge">BM25</span> <span class="badge">vectorielle (optionnelle)</span></h3>
+          <div class="terminal">recall("risques 2027") -> 6 souvenirs, 2 tiroirs, accents ignores
+<span class="m">resume automatique : contenu &gt; 1500 caracteres -> version brute + resume</span></div>
+          <div class="actions" style="margin-top:8px">
+            <button class="btn" onclick="ouvrirModal('recherche memoire')">&#128172; Ameliorer</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vue" id="v-cms">
+      <div class="grille">
+        <div class="carte hud">
+          <h3>&#9635; widget_cacaotiere <span class="badge red">actif</span></h3>
+          <p class="terminal" style="margin-top:8px">def register(ctx):
+    @ctx.hook("on_render")
+    def rendu(page):
+        return panel(...)</p>
+          <div class="actions" style="margin-top:8px">
+            <button class="btn" onclick="ouvrirModal('bloc CMS widget_cacaotiere')">&#128172; Ameliorer</button>
+            <button class="btn">Desactiver</button>
+            <button class="btn btn-red">Rollback</button>
+          </div>
+        </div>
+        <div class="carte hud">
+          <h3>&#9635; hook_matin <span class="badge">propose par l'IA</span></h3>
+          <p>Hook on_message : t'invite a definir tes 3 priorites du matin.
+             <b>En attente de ta validation.</b></p>
+          <div class="actions" style="margin-top:8px">
+            <button class="btn btn-acc">Activer</button>
+            <button class="btn" onclick="ouvrirModal('proposition hook_matin')">&#128172; Ameliorer</button>
+            <button class="btn btn-red">Rejeter</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="vue" id="v-bulk">
+      <div class="grille">
+        <div class="carte hud"><h3>&#9654; Bulk TXT</h3><p>Liste de prompts -> N reponses.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('bulk txt')">&#128172; Ameliorer</button></div></div>
+        <div class="carte hud"><h3>&#9654; Bulk CODE</h3><p>Specs -> N modules valides AST.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('bulk code')">&#128172; Ameliorer</button></div></div>
+        <div class="carte hud"><h3>&#9654; Bulk IMG</h3><p>Liste -> N images + manifest JSON.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('bulk img')">&#128172; Ameliorer</button></div></div>
+        <div class="carte hud"><h3>&#9654; Bulk IMG&#8594;TXT</h3><p>Dossier d'images -> descriptions.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('bulk img2txt')">&#128172; Ameliorer</button></div></div>
+      </div>
+    </section>
+
+    <section class="vue" id="v-config">
+      <div class="grille">
+        <div class="carte hud"><h3>&#9881; Prompts des agents</h3><p>Editeur Markdown, un prompt par agent, hot-reload.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('config prompts')">&#128172; Ameliorer</button></div></div>
+        <div class="carte hud"><h3>&#9881; Pool Agnes</h3><p>Cles (jamais affichees), cooldowns, probes des 6 capacites.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('config API')">&#128172; Ameliorer</button></div></div>
+        <div class="carte hud"><h3>&#9881; Memoire</h3><p>Tiroirs, regles de routage, seuil de resume.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('config memoire')">&#128172; Ameliorer</button></div></div>
+        <div class="carte hud"><h3>&#9881; Voix</h3><p>Voix TTS, seuil VAD, langue STT.</p>
+          <div class="actions" style="margin-top:8px"><button class="btn" onclick="ouvrirModal('config voix')">&#128172; Ameliorer</button></div></div>
+      </div>
+    </section>
+
+    <section class="vue" id="v-versions">
+      <div class="grille">
+        <div class="carte hud" style="grid-column:1/-1">
+          <h3>&#8635; Versions archivees <span class="badge red">aucune application sans validation</span></h3>
+          <div class="terminal">2027-01-14 21:03  patch_core_routes.py   <span class="m">propose par agent IA</span>  [Appliquer] [Comparer] [Rejeter]
+2027-01-14 20:47  prompt_agent_relation.md  <span class="m">applique</span>  [Rollback]
+2027-01-13 18:22  memory_search.py          <span class="m">applique</span>  [Rollback]</div>
+          <div class="actions" style="margin-top:8px">
+            <button class="btn" onclick="ouvrirModal('liste des versions')">&#128172; Ameliorer</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================= PANNEAU DROIT ======================= -->
+  <aside id="droit">
+    <div>
+      <div class="titre-pan">CERVEAU CENTRAL <b>v0.1</b></div>
+      <div id="oeil-zone">
+        <svg width="120" height="120" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="56" fill="none" stroke="rgba(0,229,255,.15)" stroke-width="1"/>
+          <circle cx="60" cy="60" r="46" fill="none" stroke="rgba(0,229,255,.30)" stroke-width="1" stroke-dasharray="6 5"/>
+          <circle cx="60" cy="60" r="34" fill="none" stroke="rgba(255,45,64,.55)" stroke-width="2"/>
+          <circle cx="60" cy="60" r="20" fill="rgba(255,45,64,.10)" stroke="rgba(255,45,64,.8)" stroke-width="2"/>
+          <circle cx="60" cy="60" r="7" fill="#ff2d40">
+            <animate attributeName="opacity" values="1;.45;1" dur="2.4s" repeatCount="indefinite"/>
+          </circle>
+          <circle cx="60" cy="60" r="2.5" fill="#04070c"/>
+        </svg>
+      </div>
+      <div class="carte-mini" id="cerveau-mini" style="text-align:center">
+        <b>AGENT IA</b> : connexion...<br>
+        <b>AGENT UTILISATEUR</b> : profil complet<br>
+        <b>AGENT RELATION</b> : moteur critic-oracle
+      </div>
+    </div>
+
+    <div>
+      <div class="titre-pan">POOL AGNES <b id="titre-agnes">0 CLE</b></div>
+      <div class="gauge"><div class="lbl"><span>RPM reel</span><span id="g-rpm">0</span></div><div class="bar"><i id="b-rpm" style="transform:scaleX(0)"></i></div></div>
+      <div class="gauge"><div class="lbl"><span>Cles actives</span><span id="g-cles">0/0</span></div><div class="bar"><i id="b-cles" style="transform:scaleX(0)"></i></div></div>
+      <div class="gauge red"><div class="lbl"><span>Cooldown 429</span><span id="g-cool">0 cle(s)</span></div><div class="bar"><i id="b-cool" style="transform:scaleX(0)"></i></div></div>
+      <div class="carte-mini" style="font-family:var(--mono);font-size:10px">
+        txt2txt : CONFIRME &#183; txt2code : CONFIRME<br>
+        code2code : CONFIRME &#183; code2txt : CONFIRME<br>
+        txt2img : CONFIRME &#183; img2txt : CONFIRME
+      </div>
+    </div>
+
+    <div>
+      <div class="titre-pan">TIROIRS MEMOIRE</div>
+      <div id="liste-tiroirs"><div class="tiroir"><span>chargement...</span></div></div>
+      <div class="actions" style="margin-top:8px">
+        <button class="btn" onclick="ouvrirModal('tiroirs memoire')">&#128172; Ameliorer</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="titre-pan">SESSION</div>
+      <div class="carte-mini">
+        <b>Laurent</b> &#8212; permis : code &#10003; config &#10003; plugins &#10007;<br>
+        audit : 12 actions journalisees ce jour
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- ======================= MODAL "AMELIORER" ======================= -->
+<div id="modal-fond" onclick="if(event.target===this)fermerModal()">
+  <div id="modal" class="hud hud-red">
+    <div class="m-tete"><span>AMELIORER : <b id="modal-cible">element</b></span>
+      <button class="btn" onclick="fermerModal()">X</button></div>
+    <div class="m-corps">
+      <p style="color:var(--muted);font-size:12px;margin-bottom:8px">
+        L'Agent IA recoit l'element concerne (code / prompt / config actuel)
+        plus ta question. Il propose une amelioration. Tu decides.</p>
+      <textarea id="modal-question" rows="2" placeholder="Qu'est-ce qui ne te va pas sur cet element ?"
+        style="width:100%;background:rgba(4,10,16,.9);border:1px solid var(--line);color:var(--txt);font-family:var(--sans);font-size:13px;padding:9px;outline:none"></textarea>
+      <div class="terminal" id="modal-reponse" style="display:none;margin-top:10px;max-height:240px;overflow-y:auto"></div>
+      <div class="terminal" style="margin-top:10px"><span class="m">reponse de l agent IA (maquette) :</span>
+proposition : simplifier la reponse en 3 puces, ajouter les
+sources memoire utilisees, reduire la duree de 2.4 s a 1.6 s
+en appellant d'abord l'agent memoire.</div>
+    </div>
+    <div class="m-pied">
+      <button class="btn btn-acc" onclick="demanderAmelioration()">Demander a l'IA</button>
+      <button class="btn" onclick="fermerModal()">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ==========================================================================
+   VOANH 2027 — application (branchee sur le backend FastAPI)
+   Tout est en francais. Aucune dependance externe.
+   ========================================================================== */
+"use strict";
+
+var convId = 0;
+var imageEnAttente = "";
+var moteurActif = "critic-oracle";
+var chargees = {};   // vues deja chargees (rafraichi a chaque ouverture quand meme)
+
+/* ------------------------------------------------------------- helpers */
+function $(id) { return document.getElementById(id); }
+function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+async function lire(chemin) {
+  var r = await fetch(chemin);
+  if (!r.ok) throw new Error("HTTP " + r.status + " sur " + chemin);
+  return r.json();
+}
+async function api(chemin, corps, methode) {
+  var r = await fetch(chemin, {
+    method: methode || "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(corps || {})
+  });
+  try { return await r.json(); }
+  catch (e) { return { ok: false, erreur: "HTTP " + r.status }; }
+}
+function horaire() {
+  var d = new Date();
+  return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+}
+
+/* ------------------------------------------------------------- navigation */
+document.querySelectorAll(".nav").forEach(function (b) {
+  b.onclick = function () {
+    document.querySelectorAll(".nav").forEach(function (x) { x.classList.remove("on"); });
+    b.classList.add("on");
+    document.querySelectorAll(".vue").forEach(function (v) { v.classList.remove("on"); });
+    var v = $("v-" + b.dataset.v);
+    if (v) v.classList.add("on");
+    chargerVue(b.dataset.v);
+  };
+});
+
+function chargerVue(nom) {
+  if (nom === "chat") { chargerMoteurs(); chargerConvs(); }
+  else if (nom === "agents") vueAgents();
+  else if (nom === "memoire") vueMemoire();
+  else if (nom === "cms") vueCms();
+  else if (nom === "bulk") vueBulk();
+  else if (nom === "config") vueConfig();
+  else if (nom === "versions") vueVersions();
+  majDroit();
+}
+
+/* ------------------------------------------------------------- moteur chips */
+async function chargerMoteurs() {
+  try {
+    var liste = await lire("/api/engines");
+    var box = $("moteurs");
+    box.innerHTML = "";
+    liste.forEach(function (m) {
+      var c = document.createElement("span");
+      c.className = "mchip" + (m.actif ? " on" : "");
+      c.dataset.m = m.nom;
+      c.title = m.description;
+      c.textContent = m.nom;
+      c.onclick = async function () {
+        document.querySelectorAll(".mchip").forEach(function (x) { x.classList.remove("on"); });
+        c.classList.add("on");
+        moteurActif = m.nom;
+        await api("/api/engines/active", { nom: m.nom });
+      };
+      box.appendChild(c);
+      if (m.actif) moteurActif = m.nom;
+    });
+  } catch (e) {
+    $("moteurs").innerHTML = '<span class="mchip">backend injoignable</span>';
+  }
+}
+
+/* ------------------------------------------------------------- conversations */
+async function chargerConvs() {
+  var bar = $("convs-bar");
+  if (!bar) return;
+  try {
+    var convs = await lire("/api/convs");
+    var options = '<option value="0">— nouvelle conversation —</option>' + convs.map(function (c) {
+      return '<option value="' + c.id + '"' + (c.id === convId ? " selected" : "") + '>' +
+        esc(c.titre).slice(0, 48) + "</option>";
+    }).join("");
+    bar.innerHTML = '<select id="conv-select" style="background:rgba(4,10,16,.9);border:1px solid var(--line);color:var(--txt);font-family:var(--mono);font-size:11px;padding:5px 8px;max-width:420px">' + options + "</select>" +
+      (convId ? ' <button class="btn btn-red" onclick="supprimerConv()">Supprimer</button>' : "");
+    $("conv-select").onchange = function () {
+      var v = parseInt(this.value, 10);
+      if (v) ouvrirConv(v); else { convId = 0; filAccueil(); chargerConvs(); }
+    };
+  } catch (e) { bar.innerHTML = ""; }
+}
+
+async function supprimerConv() {
+  if (!convId) return;
+  if (!confirm("Supprimer cette conversation ? (double etape)")) return;
+  await fetch("/api/convs/" + convId + "?confirmation=SUPPRIMER", { method: "DELETE" });
+  convId = 0; filAccueil(); chargerConvs();
+}
+
+async function ouvrirConv(id) {
+  convId = id;
+  try {
+    var d = await lire("/api/convs/" + id);
+    var fil = $("fil");
+    fil.innerHTML = "";
+    d.messages.forEach(function (m) {
+      if (m.role === "user") bulleUser(m.contenu, false);
+      else bulleIA(m.contenu, m.outils || "", [], false);
+    });
+    scrollFil();
+    chargerConvs();
+  } catch (e) { /* conversation disparue */ }
+}
+
+function filAccueil() {
+  $("fil").innerHTML =
+    '<div class="bulle ia hud"><div class="meta"><span>VOANH 2027</span><span>' + horaire() + '</span></div>' +
+    "Bienvenue Laurent. Pose ta question, choisis un moteur en haut, " +
+    "joins une image, ou parle. Chaque reponse puise dans la memoire en tiroirs " +
+    "(badges visibles) et chaque element de l'interface est questionnable via " +
+    "le bouton \u{1F4AC}.</div>";
+}
+
+function scrollFil() {
+  var sc = $("fil-scroll");
+  if (sc) sc.scrollTop = sc.scrollHeight;
+}
+
+/* ------------------------------------------------------------- bulles */
+function bulleUser(texte, defiler) {
+  var fil = $("fil");
+  var b = document.createElement("div");
+  b.className = "bulle user";
+  b.innerHTML = '<div class="meta"><span>LAURENT</span><span>' + horaire() + "</span></div>";
+  if (imageEnAttente && defiler !== false) {
+    var img = document.createElement("img");
+    img.src = imageEnAttente;
+    img.style.cssText = "max-width:100%;border:1px solid var(--line);margin-bottom:6px";
+    b.appendChild(img);
+  }
+  b.appendChild(document.createTextNode(texte));
+  fil.appendChild(b);
+  if (defiler !== false) scrollFil();
+  return b;
+}
+
+function bulleIA(texte, moteur, souvenirs, defiler) {
+  var fil = $("fil");
+  var b = document.createElement("div");
+  b.className = "bulle ia hud";
+  var badges = "";
+  (souvenirs || []).forEach(function (s) {
+    badges += '<span class="badge">tiroir : ' + esc(s.tiroir || s) + "</span>";
+  });
+  if (moteur) badges += '<span class="badge">moteur : ' + esc(moteur) + "</span>";
+  b.innerHTML = '<div class="meta"><span>VOANH</span><span>' + horaire() + "</span>" + badges + "</div>";
+  var corps = document.createElement("div");
+  corps.className = "corps";
+  corps.innerHTML = esc(texte).replace(/\n/g, "<br>");
+  b.appendChild(corps);
+  var act = document.createElement("div");
+  act.className = "actions";
+  act.innerHTML =
+    '<button class="btn" onclick="ouvrirModal(\'reponse IA\', \'chat\', \'reponse\')">\u{1F4AC} Ameliorer</button>' +
+    '<button class="btn" data-ecouter>\u{1F50A} Ecouter</button>' +
+    '<button class="btn" onclick="regenerer()">\u21BB Regenerer</button>';
+  b.appendChild(act);
+  act.querySelector("[data-ecouter]").onclick = function () { ecouter(texte); };
+  fil.appendChild(b);
+  if (defiler !== false) scrollFil();
+  return { bulle: b, corps: corps };
+}
+
+async function ecouter(texte) {
+  try {
+    var r = await api("/api/voice/tts", { texte: texte.slice(0, 1400), genre: "femme" });
+    if (r.ok && r.audio) new Audio(r.audio).play();
+    else alert(r.disponible === false
+      ? "TTS indisponible : installe pyttsx3 (pip install pyttsx3)."
+      : "Synthese impossible : " + (r.erreur || "raison inconnue"));
+  } catch (e) { alert("TTS injoignable."); }
+}
+
+function regenerer() { envoyer(dernierMessage || null, true); }
+var dernierMessage = "";
+
+/* ------------------------------------------------------------- envoi chat (SSE) */
+async function envoyer(texteForce, regen) {
+  var box = $("saisie");
+  var texte = (texteForce != null ? texteForce : box.value).trim();
+  if (!texte && !imageEnAttente) return;
+  if (texteForce == null) box.value = "";
+  dernierMessage = texte;
+  bulleUser(texte, true);
+  var image = imageEnAttente;
+  imageEnAttente = "";
+  var bulle = bulleIA("...", "", [], true);
+  var accu = "";
+  var etapes = [];
+  try {
+    var r = await fetch("/api/chat", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: texte, moteur: moteurActif, conv_id: convId, image: image })
+    });
+    var lecteur = r.body.getReader();
+    var dec = new TextDecoder();
+    var tampon = "";
+    while (true) {
+      var bloc = await lecteur.read();
+      if (bloc.done) break;
+      tampon += dec.decode(bloc.value, { stream: true });
+      var parts = tampon.split("\n\n");
+      tampon = parts.pop();
+      parts.forEach(function (p) {
+        var evt = "message", donnee = "";
+        p.split("\n").forEach(function (ligne) {
+          if (ligne.startsWith("event:")) evt = ligne.slice(6).trim();
+          else if (ligne.startsWith("data:")) donnee += ligne.slice(5).trim();
+        });
+        if (!donnee) return;
+        if (evt === "meta") {
+          convId = JSON.parse(donnee).conv_id || convId;
+        } else if (evt === "etape") {
+          etapes.push(donnee);
+          bulle.corps.innerHTML = '<span style="color:var(--muted);font-family:var(--mono);font-size:11px">' +
+            esc(etapes.join(" \u00b7 ")) + '</span>';
+        } else if (evt === "fragment") {
+          accu += JSON.parse(donnee);
+          bulle.corps.innerHTML = esc(accu).replace(/\n/g, "<br>");
+          scrollFil();
+        } else if (evt === "final") {
+          var f = JSON.parse(donnee);
+          var meta = bulle.bulle.querySelector(".meta");
+          (f.souvenirs || []).forEach(function (s) {
+            var sp = document.createElement("span");
+            sp.className = "badge";
+            sp.textContent = "tiroir : " + s.tiroir;
+            meta.appendChild(sp);
+          });
+          var bm = document.createElement("span");
+          bm.className = "badge";
+          bm.textContent = "moteur : " + f.moteur;
+          meta.appendChild(bm);
+          if (f.image_note) {
+            var ni = document.createElement("div");
+            ni.style.cssText = "margin-top:6px;color:var(--muted);font-size:12px";
+            ni.textContent = "[image] " + f.image_note;
+            bulle.bulle.insertBefore(ni, bulle.corps);
+          }
+        }
+      });
+    }
+  } catch (e) {
+    accu = "Erreur de connexion au backend : " + e.message;
+    bulle.corps.innerHTML = esc(accu);
+  }
+  bulle.corps.innerHTML = esc(accu || "(reponse vide)").replace(/\n/g, "<br>");
+  scrollFil();
+  chargerConvs();
+  majDroit();
+}
+
+/* ------------------------------------------------------------- panneau droit */
+async function majDroit() {
+  try {
+    var s = await lire("/api/agnes/status");
+    var act = s.actives, tot = s.total || 1;
+    var rpmTot = 0, cooldown = 0;
+    s.cles.forEach(function (c) { rpmTot += c.rpm; if (c.cooldown_restant_s > 0) cooldown++; });
+    var g1 = document.querySelector("#g-rpm"); if (g1) g1.textContent = rpmTot;
+    var g2 = document.querySelector("#g-cles"); if (g2) g2.textContent = act + "/" + s.total;
+    var g3 = document.querySelector("#g-cool"); if (g3) g3.textContent = cooldown + " cle(s)";
+    var b1 = document.querySelector("#b-rpm"); if (b1) b1.style.transform = "scaleX(" + Math.min(rpmTot / 100, 1) + ")";
+    var b2 = document.querySelector("#b-cles"); if (b2) b2.style.transform = "scaleX(" + (act / tot) + ")";
+    var b3 = document.querySelector("#b-cool"); if (b3) b3.style.transform = "scaleX(" + Math.min(cooldown / tot, 1) + ")";
+  } catch (e) { /* backend pas pret */ }
+  try {
+    var st = await lire("/api/memory/stats");
+    var box = $("liste-tiroirs");
+    if (box) box.innerHTML = st.tiroirs.map(function (t) {
+      return '<div class="tiroir"><span>' + esc(t.tiroir) + '</span><span class="n">' + t.n + "</span></div>";
+    }).join("");
+  } catch (e) { /* ignore */ }
+  try {
+    var c = await lire("/api/conscience");
+    var cm = $("cerveau-mini");
+    if (cm) cm.innerHTML = "<b>AGENT IA</b> : " + c.nb_fichiers + " fichiers, " + c.loc_totales + " lignes<br>" +
+      "<b>SOUVENIRS</b> : " + c.souvenirs + "<br><b>AGENT RELATION</b> : moteur " + esc(moteurActif);
+  } catch (e) { /* ignore */ }
+}
+
+/* ------------------------------------------------------------- vue AGENTS */
+async function vueAgents() {
+  var v = $("v-agents");
+  v.innerHTML = '<div class="grille" id="agents-grille"><p class="terminal">chargement...</p></div>';
+  try {
+    var agents = await lire("/api/agents");
+    var grille = $("agents-grille");
+    grille.innerHTML = "";
+    agents.forEach(function (a) {
+      var c = document.createElement("div");
+      c.className = "carte hud";
+      c.innerHTML = "<h3>&#9673; " + esc(a.nom) + "</h3><p>" + esc(a.role) + "</p>" +
+        '<textarea rows="2" style="width:100%;margin-top:8px;background:rgba(4,10,16,.9);border:1px solid var(--line);color:var(--txt);font-family:var(--sans);font-size:12.5px;padding:8px;outline:none" placeholder="Interroger cet agent pour ameliorer son comportement..."></textarea>' +
+        '<div class="actions" style="margin-top:6px"><button class="btn btn-acc">Demander</button>' +
+        '<button class="btn" onclick="ouvrirModal(\'agent ' + esc(a.nom) + '\', \'prompt\', \'' + esc(a.nom) + '\')">\u{1F4AC} Ameliorer</button>' +
+        '<button class="btn">Voir le prompt</button></div><div class="terminal rep" style="display:none;margin-top:8px"></div>';
+      var ta = c.querySelector("textarea");
+      c.querySelector(".btn-acc").onclick = async function () {
+        var rep = c.querySelector(".rep");
+        rep.style.display = "block";
+        rep.textContent = "reflexion...";
+        var r = await api("/api/agents/" + a.nom + "/ask", { question: ta.value, contexte: "" });
+        rep.textContent = r.ok ? r.reponse : ("erreur : " + r.erreur);
+      };
+      c.querySelectorAll(".actions .btn")[2].onclick = async function () {
+        var r = await lire("/api/agents/" + a.nom + "/prompt");
+        c.querySelector(".rep").style.display = "block";
+        c.querySelector(".rep").textContent = r.contenu;
+      };
+      grille.appendChild(c);
+    });
+  } catch (e) {
+    $("agents-grille").innerHTML = '<p class="terminal">backend injoignable : ' + esc(e.message) + "</p>";
+  }
+}
+
+/* ------------------------------------------------------------- vue MEMOIRE */
+async function vueMemoire() {
+  var v = $("v-memoire");
+  v.innerHTML =
+    '<div class="grille">' +
+    '<div class="carte hud" style="grid-column:1/-1"><h3>&#9678; Recherche hybride <span class="badge">BM25 + fraicheur + importance</span></h3>' +
+    '<div style="display:flex;gap:8px;margin-top:8px"><input id="mem-q" placeholder="recherche (accents et casse ignores)" style="flex:1;background:rgba(4,10,16,.9);border:1px solid var(--line);color:var(--txt);font-family:var(--sans);font-size:13px;padding:9px;outline:none">' +
+    '<button class="btn btn-acc" id="mem-go">Chercher</button></div>' +
+    '<div class="terminal" id="mem-res" style="margin-top:10px;max-height:220px;overflow-y:auto">resultats ici</div></div>' +
+    '<div class="carte hud"><h3>&#9678; Tiroirs</h3><div id="mem-tiroirs">...</div>' +
+    '<div class="actions" style="margin-top:8px"><input id="mem-new" placeholder="nouveau tiroir" style="background:rgba(4,10,16,.9);border:1px solid var(--line);color:var(--txt);font-size:12px;padding:5px 8px;outline:none">' +
+    '<button class="btn" id="mem-new-go">Creer</button></div></div>' +
+    '<div class="carte hud"><h3>&#9678; Ajouter un souvenir</h3>' +
+    '<input id="mem-cat" placeholder="tiroir (chat, code, utilisateur...)" style="width:100%;margin-top:8px;background:rgba(4,10,16,.9);border:1px solid var(--line);color:var(--txt);font-size:12px;padding:6px 8px;outline:none">' +
+    '<textarea id="mem-txt" rows="4" placeholder="contenu a memoriser" style="width:100%;margin-top:6px;background:rgba(4,10,16,.9);border:1px solid var(--line);color:var(--txt);font-family:var(--sans);font-size:12.5px;padding:8px;outline:none"></textarea>' +
+    '<div class="actions" style="margin-top:6px"><button class="btn btn-acc" id="mem-add">Memoriser</button>' +
+    '<button class="btn" onclick="ouvrirModal(\'tiroirs memoire\', \'memory_drawer\', \'chat\')">\u{1F4AC} Ameliorer</button></div>' +
+    '<div class="terminal" id="mem-add-res" style="display:none;margin-top:8px"></div></div>' +
+    "</div>";
+  $("mem-go").onclick = async function () {
+    $("mem-res").textContent = "recherche...";
+    var r = await api("/api/memory/recall", { query: $("mem-q").value, k: 8 });
+    $("mem-res").innerHTML = (r.length ? r : [{ tiroir: "-", contenu: "aucun resultat" }]).map(function (m) {
+      return "[" + esc(m.tiroir) + "] (" + m.score + ") " + esc(m.contenu.slice(0, 220));
+    }).join("\n");
+  };
+  $("mem-new-go").onclick = async function () {
+    var r = await fetch("/api/memory/drawers?nom=" + encodeURIComponent($("mem-new").value) + "&description=", { method: "POST" });
+    vueMemoire();
+  };
+  $("mem-add").onclick = async function () {
+    var r = await api("/api/memory/remember", { category: $("mem-cat").value || "chat", content: $("mem-txt").value });
+    var res = $("mem-add-res");
+    res.style.display = "block";
+    res.textContent = JSON.stringify(r);
+    majDroit();
+  };
+  try {
+    var drawers = await lire("/api/memory/drawers");
+    $("mem-tiroirs").innerHTML = drawers.map(function (d) {
+      return '<div class="tiroir"><span>' + esc(d.name) + '</span><span class="n">' + d.n + "</span></div>";
+    }).join("");
+  } catch (e) { $("mem-tiroirs").textContent = "indisponible"; }
+}
+
+/* ------------------------------------------------------------- vue CMS */
+async function vueCms() {
+  var v = $("v-cms");
+  v.innerHTML =
+    '<div class="grille"><div class="carte hud" style="grid-column:1/-1"><h3>&#9635; Nouveau bloc actif</h3>' +
+    '<p>Code Python avec un hook : on_message(texte), on_render(), on_tool_call(...), on_memory_write(...). Imports limites. Validation AST + liste blanche. L IA peut proposer, TOI SEUL actives.</p>' +
+    '<div style="display:flex;gap:8px;margin-top:8px"><input id="cms-id" placeholder="id (ex: widget-hello)" style="flex:1;background:rgba(4,10,16,.9);border:1px solid var(--line);color:var(--txt);font-size:12px;padding:6px 8px;outline:none">' +
+    '<input id="cms-name" placeholder="nom" style="flex:1;background:rgba(4,10,16,.9);border:1px solid var(--line);color:var(--txt);font-size:12px;padding:6px 8px;outline:none"></div>' +
+    '<textarea id="cms-code" rows="5" placeholder="def on_message(texte):\n    return texte" style="width:100%;margin-top:8px;background:rgba(2,6,10,.95);border:1px solid var(--line);color:var(--cyan);font-family:var(--mono);font-size:12px;padding:10px;outline:none"></textarea>' +
+    '<div class="actions" style="margin-top:6px"><button class="btn btn-acc" id="cms-go">Creer le bloc</button>' +
+    '<button class="btn" onclick="ouvrirModal(\'editeur CMS\', \'config\', \'cms\')">\u{1F4AC} Ameliorer</button></div>' +
+    '<div class="terminal" id="cms-res" style="display:none;margin-top:8px"></div></div>' +
+    '<div id="cms-liste" style="grid-column:1/-1;display:contents">chargement...</div></div>';
+  $("cms-go").onclick = async function () {
+    var r = await api("/api/cms/blocks", { id: $("cms-id").value, name: $("cms-name").value, type: "widget", code: $("cms-code").value });
+    var res = $("cms-res");
+    res.style.display = "block";
+    res.textContent = JSON.stringify(r, null, 1);
+    vueCms();
+  };
+  try {
+    var blocs = await lire("/api/cms/blocks");
+    var cont = $("cms-liste");
+    cont.innerHTML = "";
+    if (!blocs.length) cont.innerHTML = '<p class="terminal" style="grid-column:1/-1">aucun bloc : cree le premier ci-dessus.</p>';
+    blocs.forEach(function (b) {
+      var c = document.createElement("div");
+      c.className = "carte hud";
+      c.innerHTML = "<h3>&#9635; " + esc(b.id) + ' <span class="badge' + (b.actif ? "" : " red") + '">' + (b.actif ? "actif" : "inactif") + "</span> <span class=\"badge\">v" + b.version + "</span></h3>" +
+        '<div class="actions"><button class="btn btn-acc act">' + (b.actif ? "Desactiver" : "Activer") + "</button>" +
+        '<button class="btn test">Tester</button>' +
+        '<button class="btn btn-red suppr">Supprimer</button>' +
+        '<button class="btn" onclick="ouvrirModal(\'bloc ' + esc(b.id) + '\', \'config\', \'cms\')">\u{1F4AC} Ameliorer</button></div>' +
+        '<div class="terminal out" style="display:none;margin-top:8px;max-height:200px;overflow:auto"></div>';
+      c.querySelector(".act").onclick = async function () {
+        await api("/api/cms/blocks/" + b.id + "/activate", { actif: !b.actif });
+        vueCms();
+      };
+      c.querySelector(".test").onclick = async function () {
+        var r = await api("/api/cms/blocks/" + b.id + "/test", {});
+        var out = c.querySelector(".out");
+        out.style.display = "block";
+        out.textContent = JSON.stringify(r, null, 1);
+      };
+      c.querySelector(".suppr").onclick = async function () {
+        if (!confirm("Supprimer le bloc " + b.id + " ?")) return;
+        var r = await fetch("/api/cms/blocks/" + b.id, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmation: "SUPPRIMER" }) });
+        vueCms();
+      };
+      cont.appendChild(c);
+    });
+  } catch (e) { $("cms-liste").innerHTML = "<p>backend injoignable</p>"; }
+}
+
+/* ------------------------------------------------------------- vue BULK */
+async function vueBulk() {
+  var v = $("v-bulk");
+  var cartes = [
+    ["txt", "Bulk TXT", "Une ligne = un prompt -> N reponses."],
+    ["code", "Bulk CODE", "Une ligne = une spec -> N modules (valides AST cote Agnes)."],
+    ["img", "Bulk IMG", "Une ligne = un prompt -> N images + manifest."],
+  ].map(function (x) {
+    return '<div class="carte hud"><h3>&#9654; ' + x[1] + "</h3><p>" + x[2] + "</p>" +
+      '<textarea rows="4" class="bulk-items" style="width:100%;margin-top:8px;background:rgba(2,6,10,.95);border:1px solid var(--line);color:var(--txt);font-family:var(--mono);font-size:12px;padding:8px;outline:none"></textarea>' +
+      '<div class="actions" style="margin-top:6px"><button class="btn btn-acc" data-kind="' + x[0] + '">Lancer</button>' +
+      '<button class="btn" onclick="ouvrirModal(\'bulk ' + x[0] + '\', \'config\', \'app\')">\u{1F4AC} Ameliorer</button></div>' +
+      '<div class="terminal bulk-out" style="display:none;margin-top:8px"></div></div>';
+  }).join("");
+  v.innerHTML = '<div class="grille">' + cartes + "</div>";
+  v.querySelectorAll("[data-kind]").forEach(function (btn) {
+    btn.onclick = async function () {
+      var kind = btn.dataset.kind;
+      var carte = btn.closest(".carte");
+      var items = carte.querySelector(".bulk-items").value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+      if (!items.length) { alert("Liste vide."); return; }
+      var out = carte.querySelector(".bulk-out");
+      out.style.display = "block";
+      var r = await api("/api/bulk/" + kind, { items: items });
+      if (!r.ok) { out.textContent = "erreur : " + (r.erreur || "?"); return; }
+      out.textContent = "job " + r.job + " lance (" + r.total + " elements)...";
+      var timer = setInterval(async function () {
+        var j = await lire("/api/bulk/jobs/" + r.job);
+        out.textContent = "[" + j.statut + "] " + j.fait + "/" + j.total + "\n" + (j.manifest || []).map(function (m) {
+          return "#" + m.i + (m.erreur ? " ERREUR " + m.erreur : " " + (m.apercu || m.fichier || "").slice(0, 90));
+        }).join("\n");
+        if (j.statut !== "en_cours") clearInterval(timer);
+      }, 1500);
+    };
+  });
+}
+
+/* ------------------------------------------------------------- vue CONFIG */
+async function vueConfig() {
+  var v = $("v-config");
+  v.innerHTML = '<div class="grille" id="cfg-grille"><p class="terminal">chargement...</p></div>';
+  var grille = $("cfg-grille");
+  grille.innerHTML = "";
+  // cles Agnes (jamais affichees)
+  var cK = document.createElement("div");
+  cK.className = "carte hud";
+  cK.style.gridColumn = "1/-1";
+  cK.innerHTML = "<h3>&#9881; Cles Agnes <span class=\"badge red\">stockees localement, jamais dans le depot</span></h3>" +
+    '<textarea id="cles-txt" rows="3" placeholder="une cle par ligne (jamais affichee apres enregistrement)" style="width:100%;margin-top:8px;background:rgba(2,6,10,.95);border:1px solid var(--line);color:var(--txt);font-family:var(--mono);font-size:12px;padding:8px;outline:none"></textarea>' +
+    '<div class="actions" style="margin-top:6px"><button class="btn btn-acc" id="cles-go">Enregistrer les cles</button>' +
+    '<button class="btn" id="probe-go">Lancer un probe (6 capacites)</button></div>' +
+    '<div class="terminal" id="cles-out" style="display:none;margin-top:8px;max-height:260px;overflow:auto"></div>';
+  grille.appendChild(cK);
+  cK.querySelector("#cles-go").onclick = async function () {
+    var cles = cK.querySelector("#cles-txt").value.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
+    var r = await api("/api/secrets/cles", { cles: cles });
+    var out = cK.querySelector("#cles-out");
+    out.style.display = "block";
+    out.textContent = JSON.stringify(r);
+  };
+  cK.querySelector("#probe-go").onclick = async function () {
+    var out = cK.querySelector("#cles-out");
+    out.style.display = "block";
+    out.textContent = "probe en cours (consomme du quota)...";
+    var r = await api("/api/agnes/probe", {});
+    out.textContent = JSON.stringify(r, null, 1);
+  };
+  // fichiers de config
+  try {
+    var noms = ["agnes", "memory", "voice", "engines", "cms", "app"];
+    for (var i = 0; i < noms.length; i++) {
+      (async function (nom) {
+        var val = await lire("/api/config/" + nom);
+        var c = document.createElement("div");
+        c.className = "carte hud";
+        c.innerHTML = "<h3>&#9881; " + nom + '.json</h3><textarea rows="6" style="width:100%;margin-top:8px;background:rgba(2,6,10,.95);border:1px solid var(--line);color:var(--cyan);font-family:var(--mono);font-size:11.5px;padding:8px;outline:none"></textarea>' +
+          '<div class="actions" style="margin-top:6px"><button class="btn btn-acc">Enregistrer</button>' +
+          '<button class="btn" onclick="ouvrirModal(\'config ' + nom + '\', \'config\', \'' + nom + '\')">\u{1F4AC} Ameliorer</button></div>' +
+          '<div class="terminal out" style="display:none;margin-top:8px"></div>';
+        var ta = c.querySelector("textarea");
+        ta.value = JSON.stringify(val, null, 2);
+        c.querySelector(".btn-acc").onclick = async function () {
+          var r2 = await api("/api/config/" + nom, { valeur: JSON.parse(ta.value) });
+          var out = c.querySelector(".out");
+          out.style.display = "block";
+          out.textContent = r2.ok ? "enregistre (surcharge data/config/)" : "erreur : JSON invalide ?";
+        };
+        grille.appendChild(c);
+      })(noms[i]);
+    }
+  } catch (e) { /* ignore */ }
+}
+
+/* ------------------------------------------------------------- vue VERSIONS */
+async function vueVersions() {
+  var v = $("v-versions");
+  v.innerHTML = '<div class="grille"><div class="carte hud" style="grid-column:1/-1">' +
+    '<h3>&#8635; Auto-amelioration <span class="badge red">aucune application sans ta validation</span></h3>' +
+    '<div class="actions" style="margin-top:8px"><input id="si-cible" placeholder="cible optionnelle (ex: engines/react.py)" style="flex:1;background:rgba(4,10,16,.9);border:1px solid var(--line);color:var(--txt);font-size:12px;padding:6px 8px;outline:none">' +
+    '<button class="btn btn-acc" id="si-run">Lancer un cycle</button></div>' +
+    '<div class="terminal" id="si-out" style="display:none;margin-top:10px;max-height:180px;overflow:auto"></div>' +
+    '<div id="si-liste" style="margin-top:12px"></div></div></div>';
+  $("si-run").onclick = async function () {
+    var out = $("si-out");
+    out.style.display = "block";
+    out.textContent = "cycle en cours : lecture du code, proposition, validation AST...";
+    var r = await api("/api/selfimprove/run", { cible: $("si-cible").value, focus: "" });
+    out.textContent = JSON.stringify(r, null, 1);
+    vueVersions();
+  };
+  try {
+    var liste = await lire("/api/selfimprove/list");
+    var box = $("si-liste");
+    box.innerHTML = liste.length ? "" : '<p class="terminal">aucune proposition archivee.</p>';
+    liste.forEach(function (p) {
+      var appliquee = p.note.indexOf("APPLIQUEE") >= 0;
+      var ligne = document.createElement("div");
+      ligne.className = "tiroir";
+      ligne.innerHTML = "<span>" + esc(p.cible) + " — " + new Date(p.horodatage * 1000).toLocaleString("fr") + ' <span class="badge' + (appliquee ? "" : " red") + '">' + (appliquee ? "appliquee" : "en attente") + "</span></span>";
+      var act = document.createElement("span");
+      act.className = "n";
+      act.innerHTML = appliquee
+        ? '<button class="btn" data-a="rollback">Rollback</button>'
+        : '<button class="btn btn-acc" data-a="apply">Appliquer</button>';
+      ligne.appendChild(act);
+      act.querySelector("button").onclick = async function () {
+        var r = await api("/api/selfimprove/" + act.querySelector("button").dataset.a, { id: p.note.replace("proposition ", "").replace(" (non appliquee)", "").replace(" APPLIQUEE", "") });
+        alert(JSON.stringify(r));
+        vueVersions();
+      };
+      box.appendChild(ligne);
+    });
+  } catch (e) { /* ignore */ }
+}
+
+/* ------------------------------------------------------------- modal Improvise */
+function ouvrirModal(cible, targetType, targetId) {
+  $("modal-cible").textContent = cible;
+  $("modal-fond").classList.add("on");
+  var q = $("modal-question");
+  q.value = "";
+  q.dataset.targetType = targetType || "divers";
+  q.dataset.targetId = targetId || "";
+  var rep = $("modal-reponse");
+  if (rep) { rep.textContent = ""; rep.style.display = "none"; }
+  setTimeout(function () { q.focus(); }, 60);
+}
+function fermerModal() { $("modal-fond").classList.remove("on"); }
+document.addEventListener("keydown", function (e) { if (e.key === "Escape") fermerModal(); });
+
+async function demanderAmelioration() {
+  var q = $("modal-question");
+  var rep = $("modal-reponse");
+  rep.style.display = "block";
+  rep.textContent = "l agent IA analyse l element concerne...";
+  var r = await api("/api/improvise", {
+    target_type: q.dataset.targetType || "divers",
+    target_id: q.dataset.targetId || "",
+    question: q.value
+  });
+  rep.textContent = r.ok ? r.reponse : ("erreur : " + r.erreur);
+}
+
+/* ------------------------------------------------------------- saisie : micro + fichier */
+$("saisie").addEventListener("keydown", function (e) {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); envoyer(); }
+});
+var enregistreur = null, morceaux = [];
+function basculerMicro() {
+  if (enregistreur) {
+    enregistreur.stop();
+    return;
+  }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (flux) {
+    morceaux = [];
+    enregistreur = new MediaRecorder(flux);
+    enregistreur.ondataavailable = function (e) { morceaux.push(e.data); };
+    enregistreur.onstop = async function () {
+      enregistreur = null;
+      var blob = new Blob(morceaux, { type: "audio/webm" });
+      var fd = new FormData();
+      fd.append("fichier", blob, "voix.webm");
+      fd.append("langue", "fr");
+      var r = await fetch("/api/voice/stt", { method: "POST", body: fd });
+      var j = await r.json();
+      if (j.ok) $("saisie").value += j.texte;
+      else alert(j.erreur || "STT indisponible.");
+    };
+    enregistreur.start();
+    $("saisie").placeholder = "J'ecoute... (reclique le micro pour arreter)";
+  }).catch(function () { alert("Micro refuse par le navigateur."); });
+}
+document.querySelector("#saisie-box .btn").onclick = basculerMicro;
+function joindreFichier() {
+  var inp = document.createElement("input");
+  inp.type = "file";
+  inp.accept = "image/*,.pdf,.txt,.docx,.md";
+  inp.onchange = function () {
+    var f = inp.files[0];
+    if (!f) return;
+    if (f.type.startsWith("image/")) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        imageEnAttente = fr.result;
+        $("saisie").placeholder = "image attachee : " + f.name + " — decris ta question puis envoie";
+      };
+      fr.readAsDataURL(f);
+    } else {
+      f.text().then(function (t) {
+        $("saisie").value += (t || "").slice(0, 6000);
+        $("saisie").placeholder = "contenu de " + f.name + " ajoute a la saisie";
+      });
+    }
+  };
+  inp.click();
+}
+var boutonsBox = document.querySelectorAll("#saisie-box .btn");
+boutonsBox[boutonsBox.length - 2].onclick = joindreFichier;
+boutonsBox[boutonsBox.length - 1].onclick = function () { envoyer(); };
+
+/* ------------------------------------------------------------- demarrage */
+filAccueil();
+chargerMoteurs();
+chargerConvs();
+majDroit();
+setInterval(majDroit, 20000);
+</script>
+</body>
+</html>

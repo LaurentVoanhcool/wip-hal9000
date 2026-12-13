@@ -1,1 +1,3 @@
-# Module tests — code source a venir APRES validation du template UI.
+# tests
+
+Module code et livre (voir ../ARBORESCENCE.md pour le detail des fichiers).
