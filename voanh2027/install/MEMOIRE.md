@@ -75,7 +75,8 @@
 | Etape | Statut | Contenu |
 |---|---|---|
 | 0. Analyse des 3 images + recherche templates | FAIT | voir sections 3 et 4 |
-| 1. Template UI (`install/ui/template.html`) | A VALIDER PAR LAURENT | maquette complete, donnees fictives |
+| 1. Template UI (`install/ui/template.html`) | EN VALIDATION | maquette complete, donnees fictives |
+| 1b. Fix saisie chat (bug « corps gele ») | LIVRE (PR #33) | `#saisie-zone` epillee en bas hors du defilement, `#fil-scroll` dedie |
 | 2. voanh2027.bat + install.ps1 + requirements | LIVRES avec le template | points d'entree |
 | 3. core/ (db, config, main, routes) | A VENIR | apres validation du template |
 | 4. api/agnes_pool.py + probes | A VENIR | |

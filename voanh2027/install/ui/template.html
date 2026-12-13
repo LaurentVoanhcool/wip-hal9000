@@ -84,7 +84,9 @@ body{
 }
 
 /* ---------- layout ---------- */
-#app{display:grid;grid-template-columns:212px 1fr 300px;height:calc(100vh - 78px)}
+/* layout global : colonne flex -> plus de hauteur magique, #app prend tout le reste */
+body{display:flex;flex-direction:column}
+#app{display:grid;grid-template-columns:212px 1fr 300px;flex:1;min-height:0}
 #side{border-right:1px solid var(--line);background:var(--bg2);display:flex;flex-direction:column;padding:10px 8px;gap:2px}
 .nav{
   display:flex;align-items:center;gap:10px;width:100%;text-align:left;cursor:pointer;
@@ -97,14 +99,17 @@ body{
 #side .foot{margin-top:auto;font-family:var(--mono);font-size:10px;color:var(--muted);padding:8px 12px;line-height:1.7}
 
 /* ---------- colonne centrale ---------- */
-#centre{display:flex;flex-direction:column;min-width:0}
-#vues{flex:1;overflow-y:auto;position:relative}
-.vue{display:none;padding:18px;animation:fade .18s ease}
+#centre{display:flex;flex-direction:column;min-width:0;min-height:0}
+/* les vues secondaires defilent elles-memes ; la vue chat gere son propre layout */
+#vues{flex:1;min-height:0;overflow:hidden;position:relative}
+.vue{display:none;height:100%;overflow-y:auto;padding:18px;animation:fade .18s ease}
 .vue.on{display:block}
+#v-chat.on{display:flex;flex-direction:column;overflow:hidden;padding:0}
 @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 
 /* ---------- chat ---------- */
-#fil{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:14px;padding-bottom:8px}
+#fil-scroll{flex:1;min-height:0;overflow-y:auto;padding:14px 18px 8px}
+#fil{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .bulle{max-width:82%;padding:12px 14px;font-size:13.5px;line-height:1.65}
 .bulle.user{align-self:flex-end;border:1px solid rgba(0,229,255,.35);background:var(--cyan-soft)}
 .bulle.ia{align-self:stretch;border:1px solid var(--line);background:var(--panel)}
@@ -125,8 +130,8 @@ body{
 .btn-red{color:var(--red);border-color:rgba(255,45,64,.4)}
 .btn-red:hover{background:var(--red-soft);color:var(--red)}
 
-/* moteur : chips selectionnables */
-#moteurs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-bottom:12px}
+/* moteur : chips selectionnables (bandeau fixe en haut du chat) */
+#moteurs{flex-shrink:0;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;padding:12px 18px 4px}
 .mchip{
   cursor:pointer;font-family:var(--mono);font-size:11px;color:var(--muted);
   border:1px solid var(--line);padding:5px 11px;transition:.15s;letter-spacing:.5px;
@@ -134,8 +139,8 @@ body{
 .mchip:hover{color:var(--txt)}
 .mchip.on{color:var(--cyan);border-color:var(--cyan);background:var(--cyan-soft)}
 
-/* zone de saisie */
-#saisie-zone{padding:12px 18px;border-top:1px solid var(--line);background:var(--bg2)}
+/* zone de saisie : EPILEE en bas, jamais dans le defilement */
+#saisie-zone{flex-shrink:0;padding:12px 18px;border-top:1px solid var(--line);background:var(--bg2)}
 #saisie-box{max-width:860px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
 #saisie{
   flex:1;resize:none;background:rgba(4,10,16,.9);border:1px solid var(--line);
@@ -238,6 +243,7 @@ body{
         <span class="mchip" data-m="experimental-multi">experimental-multi</span>
       </div>
 
+      <div id="fil-scroll">
       <div id="fil">
         <div class="bulle user">
           <div class="meta"><span>LAURENT</span><span>14:02</span></div>
@@ -283,8 +289,9 @@ body{
           </div>
         </div>
       </div>
+      </div><!-- /fil-scroll -->
 
-      <!-- saisie -->
+      <!-- saisie (epilee en bas de la vue chat, hors du defilement) -->
       <div id="saisie-zone">
         <div id="saisie-box">
           <button class="btn" title="Micro (STT)">&#127908;</button>
@@ -560,6 +567,7 @@ document.getElementById("saisie").addEventListener("keydown", function (e) {
     if (!txt) return;
     this.value = "";
     var fil = document.getElementById("fil");
+    var sc = document.getElementById("fil-scroll");
     var b = document.createElement("div");
     b.className = "bulle user";
     var m = document.createElement("div");
@@ -568,7 +576,7 @@ document.getElementById("saisie").addEventListener("keydown", function (e) {
     b.appendChild(m);
     b.appendChild(document.createTextNode(txt));
     fil.appendChild(b);
-    fil.scrollTop = fil.scrollHeight;
+    sc.scrollTop = sc.scrollHeight;
   }
 });
 </script>
