@@ -1,14 +1,23 @@
-# VOANH 2027 - dependances epinglees (cursus : install rapide et fiable)
-# Les modules LOURDS/optionnels (whisper, sentence-transformers) ne sont PAS
-# ici : le code a un fallback (BM25 pour la recherche, SAPI/pyttsx3 pour la
-# voix, STT texte si whisper absent). Voir README.md section "Modules lourds".
+# VOANH 2027 - dependances (plages minimales, pas de versions figees)
+#
+# POURQUOI DES PLAGES >= ET PAS DES VERSIONS EPILEES :
+#   Une version epinee trop ancienne (ex : pydantic==2.10.4) n'a pas de
+#   "wheels" pour les Python recents (3.14) : pip tente alors de compiler
+#   du Rust et echoue sur Windows sans toolchain -> l'installation morte
+#   en silence. Avec des plages >=, pip prend la derniere version compatible
+#   avec le Python de la machine (3.10 -> 3.14+), ce qui reste deterministe
+#   parce que le code n'utilise que l'API stable de chaque lib.
+#
+# Modules LOURDS/optionnels volontairement absents (whisper,
+# sentence-transformers) : le code a un repli propre (BM25 pour la recherche,
+# SAPI/pyttsx3 pour la voix, STT texte si whisper absent). Voir README.md.
 
-fastapi==0.115.6
-uvicorn==0.34.0
-httpx==0.28.1
-pydantic==2.10.4
-python-multipart==0.0.20
-sse-starlette==2.2.1
-jinja2==3.1.5
-rank-bm25==0.2.2
-pyttsx3==2.90
+fastapi>=0.115
+uvicorn>=0.34
+httpx>=0.28
+pydantic>=2.12
+python-multipart>=0.0.20
+sse-starlette>=2.2
+jinja2>=3.1
+rank-bm25>=0.2.2
+pyttsx3>=2.90

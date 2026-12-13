@@ -103,3 +103,36 @@
 - UI : `ui/index.html` = template valide + application JS (chat SSE, conversations SQLite, memoire, agents, CMS, bulk, config, versions).
 - Cles Agnes : uniquement `data/secrets.json` (ou Config > Cles Agnes dans l'UI).
 - Prochaine etape : test REEL par Laurent (voanh2027.bat + cles + chat + selfimprove) avant merge.
+
+## 9. Correctif installation (PR #34 — apres retour terrain de Laurent)
+
+Laurent a teste en reel : `localhost:2027` -> ERR_CONNECTION_REFUSED. Diagnostic :
+
+1. **requirements.txt epingles trop vieux pour Python 3.14** : `pydantic==2.10.4`
+   -> `pydantic-core==2.27.2` n'a AUCUNE wheel cp314 (verifie sur PyPI) -> pip
+   echoue -> dependances jamais installees. Avant (TOTAL, port 8000), les
+   deps n'etaient PAS epinglees -> pip prenait les dernieres -> marchait.
+   CORRIGE : plages `>=` (pydantic>=2.12, etc.) — testees en live.
+2. **voanh2027.bat masquait l'echec de pip** : `powershell | findstr` faisait
+   perdre l'errorlevel -> le .bat lançait le serveur sans deps -> crash
+   silencieux. CORRIGE : journalisation directe + si le serveur plante, le
+   .bat affiche les 12 dernieres lignes de logs/app.log.
+3. **install.ps1 ecrivait la cle et les configs dans `install/data/`** alors
+   que le code lit `voanh2027/data/` (BASE = parent de install/) -> la cle
+   Agnes saisie a l'install n'etait JAMAIS vue par le serveur. CORRIGE :
+   install.ps1 pointe desormais sur `$Base\data` + migration auto de
+   l'ancien secrets.json vers le bon emplacement.
+4. **BUG BM25 petit corpus (memory/search.py)** : avec peu de souvenirs,
+   l'IDF de BM25 devient negatif -> scores negatifs -> le filtre `s > 0`
+   ecartait le bon resultat -> `recall()` renvoyait VIDE tant que la memoire
+   n'etait pas bien remplie. CORRIGE : repli automatique vers le scoreur
+   naif si BM25 ne produit aucun score positif.
+5. **tests/conftest.py** : les tests ecrivaient dans la VRAIE base
+   `data/voanh2027.db` (pollution d'un run a l'autre, deja cause de 2 faux
+   echecs). CORRIGE : base temporaire par run.
+
+Verification : 22/22 tests x3 runs (base temporaire, reproductible), serveur
+reel port 2027, ~30 routes verifiees live (UI, health, conscience, engines,
+agnes status, memoire remember/recall/drawers, agents, improvise, chat sans
+cle = erreur propre, selfimprove, CMS cycle complet, config get/set, bulk,
+profil). L'UI appelle bien les formats exacts des routes (actif/valeur/DELETE).
