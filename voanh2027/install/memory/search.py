@@ -45,17 +45,25 @@ class Rechercheur:
         self.corpus = corpus
 
     def chercher(self, requete: str, k: int = 5) -> list:
-        """Retourne [(id, score)] tries par pertinence decroissante."""
+        """Retourne [(id, score)] tries par pertinence decroissante.
+
+        Piege connu (corrige) : sur un PETIT corpus (peu de souvenirs),
+        l'IDF de BM25 peut devenir negatif -> tous les scores <= 0 et le
+        filtre s > 0 ecartait alors LE bon resultat. On retombe donc sur
+        le scoreur naif des que BM25 ne produit aucun score positif.
+        """
         jt = tokens(requete)
         if not self.ids:
             return []
+        scores = self._scores_naifs(jt)
         if self.index is not None:
             try:
-                scores = self.index.get_scores(jt)
+                bm = self.index.get_scores(jt)
+                # BM25 n'est fiable que s'il trouve au moins un score positif
+                if bm and max(bm) > 0:
+                    scores = bm
             except Exception:
-                scores = self._scores_naifs(jt)
-        else:
-            scores = self._scores_naifs(jt)
+                pass  # on garde les scores naifs
         paires = sorted(zip(self.ids, scores), key=lambda x: -x[1])
         paires = [(i, s) for i, s in paires if s > 0]
         return paires[:k]
