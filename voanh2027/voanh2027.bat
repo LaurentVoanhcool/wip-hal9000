@@ -120,7 +120,9 @@ echo sources recuperees >> "%LOG%"
 rem --- [5/6] install.ps1 : dependances + configs + cle Agnes ------------------
 echo [5/6] Dependances et configuration...
 if not exist "install\install.ps1" goto :FAIL_DL
-powershell -NoProfile -ExecutionPolicy Bypass -File "install\install.ps1" -VenvPython "%VPY%" 2>&1 | findstr /r ".*" >> "%LOG%"
+rem  (journalisation DIRECTE : aucun pipe, pour que l errorlevel de
+rem   powershell soit preserve et qu un echec de pip ne passe plus inapercu)
+powershell -NoProfile -ExecutionPolicy Bypass -File "install\install.ps1" -VenvPython "%VPY%" >> "%LOG%" 2>&1
 if errorlevel 1 goto :FAIL_DEPS
 
 :START
@@ -129,6 +131,17 @@ echo [6/6] Demarrage de VOANH 2027 sur http://localhost:2027 ...
 start "VOANH 2027 navigateur" /min cmd /c "timeout /t 4 /nobreak >nul & start http://localhost:2027"
 cd /d "%DEST%\install"
 "%VPY%" -m core.main >> "%DEST%\logs\app.log" 2>&1
+if errorlevel 1 (
+  echo.
+  echo  ============================================================
+  echo  PROBLEME : le serveur n a pas demarre (port 2027 inaccessible).
+  echo  Dernieres lignes du journal logs\app.log :
+  echo  ------------------------------------------------------------
+  powershell -NoProfile -Command "Get-Content '%DEST%\logs\app.log' -Tail 12"
+  echo  ============================================================
+  echo fail serveur >> "%LOG%"
+  pause
+)
 goto :FIN
 
 :FAIL_VENV
