@@ -1,0 +1,10 @@
+{
+  "seuil_resume": 1500,
+  "regles": {
+    "password": "utilisateur",
+    "projet maitre": "utilisateur",
+    "erreur": "code",
+    "traceback": "code"
+  },
+  "note": "regles : sous-chaine trouvee dans le contenu -> tiroir de destination."
+}

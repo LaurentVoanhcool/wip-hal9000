@@ -1,1 +1,3 @@
-# Module api — code source a venir APRES validation du template UI.
+# api
+
+Module code et livre (voir ../ARBORESCENCE.md pour le detail des fichiers).

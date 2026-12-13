@@ -75,19 +75,19 @@
 | Etape | Statut | Contenu |
 |---|---|---|
 | 0. Analyse des 3 images + recherche templates | FAIT | voir sections 3 et 4 |
-| 1. Template UI (`install/ui/template.html`) | EN VALIDATION | maquette complete, donnees fictives |
+| 1. Template UI (`install/ui/template.html`) | VALIDE (base de l'UI) | maquette complete |
 | 1b. Fix saisie chat (bug « corps gele ») | LIVRE (PR #33) | `#saisie-zone` epillee en bas hors du defilement, `#fil-scroll` dedie |
 | 2. voanh2027.bat + install.ps1 + requirements | LIVRES avec le template | points d'entree |
-| 3. core/ (db, config, main, routes) | A VENIR | apres validation du template |
-| 4. api/agnes_pool.py + probes | A VENIR | |
-| 5. memory/ | A VENIR | |
-| 6. agents/ | A VENIR | |
-| 7. engines/ (7 moteurs) | A VENIR | |
-| 8. cms/ + plugins/ | A VENIR | |
-| 9. voice/ | A VENIR | |
-| 10. UI branchee sur le backend | A VENIR | |
-| 11. config/prompts/* | A VENIR | |
-| 12. tests/ | A VENIR | |
+| 3. core/ (config, db, logging, security, main) | LIVRE | init idempotent, WAL, logs tournants |
+| 4. api/ (agnes_pool, probes, routes) | LIVRE | round-robin, cooldown 429, eviction 401, RPM ; 24/24 routes live |
+| 5. memory/ (store, search, drawers, canvas) | LIVRE | BM25 + repli, accents ignores, resume auto > 1500 car. |
+| 6. agents/ (3 maitres + 4 auxiliaires) | LIVRE | selfimprove jamais auto, audit, prompts editables |
+| 7. engines/ (7 moteurs) | LIVRE | interface Engine.run(state), multi + vote |
+| 8. cms/ + plugins/ | LIVRE | AST + liste blanche, hooks, double-step suppression |
+| 9. voice/ (tts, stt) | LIVRE | SAPI/pyttsx3, whisper optionnel |
+| 10. UI branchee sur le backend (ui/index.html) | LIVRE | chat SSE, convs, micro, improvos, bulk, config |
+| 11. config/*.json + config/prompts/* (7 agents) | LIVRE | surcharges utilisateur dans data/config |
+| 12. tests/ (22 tests) | LIVRE | pool, memoire, validateur, cms, moteurs — 22/22 PASS |
 
 ## 7. Rappels de livraison
 
@@ -96,3 +96,10 @@
   cree un depot dedie `voanh2027`, ce dossier en deviendra la racine.
 - Le .bat telecharge `install/` depuis GitHub et reste idempotent
   (re-run = mise a jour, logs dans `./logs/install.log`).
+
+## 8. Livraison du code source (PR #33, phase 2)
+
+- 24 fichiers Python, 22 tests unitaires PASS, 24/24 routes testees live (sans cles Agnes).
+- UI : `ui/index.html` = template valide + application JS (chat SSE, conversations SQLite, memoire, agents, CMS, bulk, config, versions).
+- Cles Agnes : uniquement `data/secrets.json` (ou Config > Cles Agnes dans l'UI).
+- Prochaine etape : test REEL par Laurent (voanh2027.bat + cles + chat + selfimprove) avant merge.

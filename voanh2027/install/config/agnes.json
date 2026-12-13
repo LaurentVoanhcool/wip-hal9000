@@ -1,0 +1,7 @@
+{
+  "cooldown_s": 60,
+  "timeout_s": 90,
+  "modeles": ["agnes-3.0-flash", "agnes-2.5-flash"],
+  "modele_image": "agnes-image-2.5-flash",
+  "note": "Les cles ne sont JAMAIS ici : data/secrets.json (local, hors depot)."
+}
